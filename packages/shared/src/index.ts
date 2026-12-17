@@ -1,0 +1,305 @@
+import { z } from 'zod';
+
+export const APP_NAME = 'Nemo AI';
+
+export const healthResponseSchema = z.object({
+  status: z.literal('ok'),
+  service: z.literal('nemo-ai-backend'),
+});
+
+export type HealthResponse = z.infer<typeof healthResponseSchema>;
+
+const emailSchema = z
+  .string()
+  .trim()
+  .email('Enter a valid email address.')
+  .max(254)
+  .transform((email) => email.toLowerCase());
+
+export const signUpSchema = z
+  .object({
+    displayName: z.string().trim().min(1, 'Enter your name.').max(80),
+    email: emailSchema,
+    password: z
+      .string()
+      .min(12, 'Use at least 12 characters for your password.')
+      .max(128, 'Password must be 128 characters or fewer.'),
+  })
+  .strict();
+
+export const signInSchema = z
+  .object({
+    email: emailSchema,
+    password: z.string().min(1, 'Enter your password.').max(128),
+  })
+  .strict();
+
+export const passwordResetRequestSchema = z
+  .object({ email: emailSchema })
+  .strict();
+
+export const authProfileResponseSchema = z
+  .object({
+    user: z.object({
+      id: z.string().regex(/^[\da-f]{24}$/i),
+      email: z.string().email(),
+      displayName: z.string().min(1).max(80),
+      createdAt: z.string().datetime(),
+    }),
+  })
+  .strict();
+
+export type SignUpInput = z.infer<typeof signUpSchema>;
+export type SignInInput = z.infer<typeof signInSchema>;
+export type PasswordResetRequest = z.infer<typeof passwordResetRequestSchema>;
+export type AuthProfile = z.infer<typeof authProfileResponseSchema>['user'];
+
+export const onboardingSteps = [
+  'personal',
+  'income',
+  'expenses',
+  'commitments',
+  'goals',
+] as const;
+export const onboardingStatuses = [
+  'not_started',
+  'in_progress',
+  'completed',
+] as const;
+export const ageRanges = [
+  'under_18',
+  '18_24',
+  '25_34',
+  '35_44',
+  '45_54',
+  '55_64',
+  '65_plus',
+] as const;
+export const employmentStatuses = [
+  'employed',
+  'self_employed',
+  'unemployed',
+  'student',
+  'retired',
+  'homemaker',
+  'other',
+] as const;
+export const paymentFrequencies = [
+  'weekly',
+  'biweekly',
+  'semimonthly',
+  'monthly',
+  'irregular',
+  'none',
+] as const;
+export const expenseCategories = [
+  'housing',
+  'food',
+  'groceries',
+  'transport',
+  'utilities',
+  'shopping',
+  'entertainment',
+  'subscriptions',
+  'healthcare',
+  'other',
+] as const;
+export const financialGoals = [
+  'build_savings',
+  'reduce_expenses',
+  'reduce_debt',
+  'save_for_purchase',
+] as const;
+
+export const onboardingStepSchema = z.enum(onboardingSteps);
+export const onboardingStatusSchema = z.enum(onboardingStatuses);
+export const ageRangeSchema = z.enum(ageRanges);
+export const employmentStatusSchema = z.enum(employmentStatuses);
+export const paymentFrequencySchema = z.enum(paymentFrequencies);
+export const financialGoalSchema = z.enum(financialGoals);
+
+export const amountPaiseSchema = z
+  .number()
+  .int()
+  .safe()
+  .nonnegative('Enter a nonnegative amount in paise.');
+
+const optionalAmountPaiseSchema = amountPaiseSchema.optional();
+const editableAmountPaiseSchema = amountPaiseSchema.nullable().optional();
+const requiredTextSchema = (maximum: number, label: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `${label} is required.`)
+    .max(maximum, `${label} must be ${maximum} characters or fewer.`);
+const draftTextSchema = (maximum: number, label: string) =>
+  requiredTextSchema(maximum, label).nullable().optional();
+
+export const onboardingPersonalSchema = z
+  .object({
+    fullName: requiredTextSchema(80, 'Full name'),
+    ageRange: ageRangeSchema,
+    occupation: requiredTextSchema(100, 'Occupation'),
+    employmentStatus: employmentStatusSchema,
+  })
+  .strict();
+
+export const onboardingIncomeSchema = z
+  .object({
+    monthlyIncomePaise: amountPaiseSchema,
+    source: requiredTextSchema(100, 'Income source'),
+    additionalIncomePaise: optionalAmountPaiseSchema,
+    paymentFrequency: paymentFrequencySchema,
+  })
+  .strict();
+
+const expenseAmountFields = {
+  housing: optionalAmountPaiseSchema,
+  food: optionalAmountPaiseSchema,
+  groceries: optionalAmountPaiseSchema,
+  transport: optionalAmountPaiseSchema,
+  utilities: optionalAmountPaiseSchema,
+  shopping: optionalAmountPaiseSchema,
+  entertainment: optionalAmountPaiseSchema,
+  subscriptions: optionalAmountPaiseSchema,
+  healthcare: optionalAmountPaiseSchema,
+  other: optionalAmountPaiseSchema,
+};
+
+const editableExpenseAmountFields = {
+  housing: editableAmountPaiseSchema,
+  food: editableAmountPaiseSchema,
+  groceries: editableAmountPaiseSchema,
+  transport: editableAmountPaiseSchema,
+  utilities: editableAmountPaiseSchema,
+  shopping: editableAmountPaiseSchema,
+  entertainment: editableAmountPaiseSchema,
+  subscriptions: editableAmountPaiseSchema,
+  healthcare: editableAmountPaiseSchema,
+  other: editableAmountPaiseSchema,
+};
+
+export const onboardingExpensesSchema = z
+  .object(expenseAmountFields)
+  .strict();
+
+export const onboardingCommitmentsSchema = z
+  .object({
+    existingSavingsPaise: optionalAmountPaiseSchema,
+    debtPaise: optionalAmountPaiseSchema,
+    monthlyRepaymentsPaise: optionalAmountPaiseSchema,
+    otherObligations: requiredTextSchema(500, 'Other obligations').optional(),
+  })
+  .strict();
+
+const editableCommitmentsSchema = z
+  .object({
+    existingSavingsPaise: editableAmountPaiseSchema,
+    debtPaise: editableAmountPaiseSchema,
+    monthlyRepaymentsPaise: editableAmountPaiseSchema,
+    otherObligations: draftTextSchema(500, 'Other obligations'),
+  })
+  .strict();
+
+const financialGoalListSchema = z
+  .array(financialGoalSchema)
+  .max(financialGoals.length)
+  .refine((goals) => new Set(goals).size === goals.length, {
+    message: 'Choose each goal only once.',
+  });
+
+export const onboardingDataSchema = z
+  .object({
+    personal: onboardingPersonalSchema.partial().optional(),
+    income: onboardingIncomeSchema.partial().optional(),
+    expenses: onboardingExpensesSchema.optional(),
+    commitments: onboardingCommitmentsSchema.optional(),
+    goals: financialGoalListSchema.optional(),
+  })
+  .strict();
+
+const editablePersonalSchema = z
+  .object({
+    fullName: draftTextSchema(80, 'Full name'),
+    ageRange: ageRangeSchema.nullable().optional(),
+    occupation: draftTextSchema(100, 'Occupation'),
+    employmentStatus: employmentStatusSchema.nullable().optional(),
+  })
+  .strict();
+
+const editableIncomeSchema = z
+  .object({
+    monthlyIncomePaise: editableAmountPaiseSchema,
+    source: draftTextSchema(100, 'Income source'),
+    additionalIncomePaise: editableAmountPaiseSchema,
+    paymentFrequency: paymentFrequencySchema.nullable().optional(),
+  })
+  .strict();
+
+export const onboardingDraftDataSchema = z
+  .object({
+    personal: editablePersonalSchema.optional(),
+    income: editableIncomeSchema.optional(),
+    expenses: z.object(editableExpenseAmountFields).strict().optional(),
+    commitments: editableCommitmentsSchema.optional(),
+    goals: financialGoalListSchema.optional(),
+  })
+  .strict();
+
+export const onboardingCompletionSchema = z
+  .object({
+    personal: onboardingPersonalSchema,
+    income: onboardingIncomeSchema,
+    expenses: onboardingExpensesSchema.optional(),
+    commitments: onboardingCommitmentsSchema.optional(),
+    goals: financialGoalListSchema.min(1, 'Choose at least one financial goal.'),
+  })
+  .strict();
+
+export const onboardingProgressRequestSchema = z
+  .object({
+    currentStep: onboardingStepSchema,
+    data: onboardingDraftDataSchema.default({}),
+    complete: z.boolean().default(false),
+  })
+  .strict();
+
+const onboardingResponseSchema = z
+  .object({
+    status: onboardingStatusSchema,
+    currentStep: onboardingStepSchema,
+    data: onboardingDataSchema,
+    completedAt: z.string().datetime().nullable(),
+  })
+  .strict();
+
+export const profileResponseSchema = z
+  .object({
+    profile: z
+      .object({
+        id: z.string().regex(/^[\da-f]{24}$/i),
+        email: z.string().email(),
+        displayName: z.string().min(1).max(80),
+        onboarding: onboardingResponseSchema,
+      })
+      .strict(),
+  })
+  .strict();
+
+export const profilePatchSchema = z
+  .object({
+    displayName: requiredTextSchema(80, 'Full name'),
+  })
+  .strict();
+
+export type OnboardingStep = z.infer<typeof onboardingStepSchema>;
+export type OnboardingStatus = z.infer<typeof onboardingStatusSchema>;
+export type FinancialGoal = z.infer<typeof financialGoalSchema>;
+export type OnboardingData = z.infer<typeof onboardingDataSchema>;
+export type OnboardingDraftData = z.infer<typeof onboardingDraftDataSchema>;
+export type OnboardingCompletion = z.infer<typeof onboardingCompletionSchema>;
+export type OnboardingProgressRequest = z.infer<
+  typeof onboardingProgressRequestSchema
+>;
+export type ProfileResponse = z.infer<typeof profileResponseSchema>['profile'];
+export type ProfilePatch = z.infer<typeof profilePatchSchema>;

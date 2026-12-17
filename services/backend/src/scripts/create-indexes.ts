@@ -1,0 +1,42 @@
+import 'dotenv/config';
+
+import { loadEnvironment } from '../config/env.js';
+import { connectToDatabase, disconnectFromDatabase } from '../database/connection.js';
+import {
+  BudgetModel,
+  CategoryModel,
+  ChatMessageModel,
+  ChatSessionModel,
+  NotificationPreferenceModel,
+  SavingsGoalModel,
+  StatementModel,
+  TransactionModel,
+  UserModel,
+} from '../models/index.js';
+
+async function createDeclaredIndexes(): Promise<void> {
+  const environment = loadEnvironment();
+  await connectToDatabase(environment.MONGODB_URI);
+
+  try {
+    await Promise.all([
+      UserModel.createIndexes(),
+      CategoryModel.createIndexes(),
+      TransactionModel.createIndexes(),
+      BudgetModel.createIndexes(),
+      SavingsGoalModel.createIndexes(),
+      StatementModel.createIndexes(),
+      ChatSessionModel.createIndexes(),
+      ChatMessageModel.createIndexes(),
+      NotificationPreferenceModel.createIndexes(),
+    ]);
+    console.info('Declared MongoDB indexes are present.');
+  } finally {
+    await disconnectFromDatabase();
+  }
+}
+
+void createDeclaredIndexes().catch((error: unknown) => {
+  console.error('Index creation failed. No indexes were dropped.', error);
+  process.exitCode = 1;
+});

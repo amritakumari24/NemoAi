@@ -1,0 +1,40 @@
+{
+  "name": "nemo-ai",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "workspaces": [
+    "apps/mobile",
+    "services/backend",
+    "packages/shared"
+  ],
+  "scripts": {
+    "dev:mobile": "npm run start --workspace @nemo/mobile --",
+    "predev:mobile": "npm run build --workspace @nemo/shared",
+    "dev:backend": "npm run dev --workspace @nemo/backend",
+    "predev:backend": "npm run build --workspace @nemo/shared",
+    "start:backend": "npm run start --workspace @nemo/backend",
+    "prestart:backend": "npm run build --workspace @nemo/shared",
+    "db:indexes": "npm run db:indexes --workspace @nemo/backend",
+    "db:seed:categories": "npm run db:seed:categories --workspace @nemo/backend",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "pretypecheck": "npm run build --workspace @nemo/shared",
+    "test": "npm test --workspaces --if-present",
+    "lint": "eslint .",
+    "build": "npm run build --workspace @nemo/shared && npm run build --workspace @nemo/backend && npm run build --workspace @nemo/mobile"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@types/node": "^22.19.1",
+    "eslint": "^9.39.1",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "tsx": "^4.21.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.49.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}
