@@ -21,7 +21,11 @@ Nemo AI is an Android-first personal finance companion. This repository is an np
 - [x] Add Mongoose models, MongoDB connection handling, and safe database scripts
 - [x] Add Supabase Auth screens, secure session persistence, and backend token verification
 - [x] Build the Nemo design system, themes, mascot, and authenticated navigation
-- [ ] Implement personal finance features
+- [x] Add protected profile APIs and resumable financial onboarding
+- [x] Add owner-scoped transaction and category APIs with mobile CRUD, search, and filters
+- [x] Add the transaction-backed monthly dashboard and financial summaries
+- [x] Implement owner-scoped monthly budgets and savings goals with persistent contributions
+- [ ] Implement statements and AI features
 - [x] Add focused model, authentication, and API tests
 
 Development is incremental: complete and verify one chunk at a time. Do not start the next chunk until explicitly instructed.
@@ -91,7 +95,19 @@ Start Expo in another terminal:
 npm run dev:mobile
 ```
 
-The app starts with Supabase-backed login/signup. On successful sign-in, the backend verifies the access token with Supabase Auth and returns the MongoDB profile from `GET /api/auth/me`. Native sessions are persisted in bounded chunks using Expo SecureStore; web uses browser local storage. Configure Supabase's Site URL and password-reset email settings for your desired recovery redirect. The authenticated area contains Home, Transactions, Budgets, Nemo AI, and Profile routes. The home screen retains the backend health check. Design-system components use the Nemo light/dark palettes, with a custom animated mascot and empty states that do not invent financial data. Finance features and AI chat are not implemented. Root commands also include:
+The app starts with Supabase-backed login/signup. On successful sign-in, the backend verifies the access token with Supabase Auth and returns the MongoDB profile from `GET /api/auth/me`. Native sessions are persisted in bounded chunks using Expo SecureStore; web uses browser local storage. Configure Supabase's Site URL and password-reset email settings for your desired recovery redirect. The authenticated area contains Home, Transactions, Budgets, Nemo AI, and Profile routes. The Home screen retains the backend health check and displays the monthly financial dashboard. Design-system components use the Nemo light/dark palettes, with a custom animated mascot and empty states that do not invent financial data. Budget management and savings goals are available in the Budgets tab; AI chat remains unimplemented.
+
+New accounts are routed through a five-step financial onboarding flow before the authenticated dashboard is available. The required completion fields are full name, age range, occupation, employment status, monthly income, income source, payment frequency, and at least one financial goal. Expenses, commitments, and additional income are optional. Progress is saved to the signed-in user's MongoDB profile and resumes at its last step; completed details can be edited from Profile. The protected backend endpoints are `GET /api/profile`, `PATCH /api/profile`, and `POST /api/profile/onboarding`. User identity is always derived from the verified Supabase token, never from request data. Monetary inputs are converted from rupees to safe integer paise using decimal-string arithmetic.
+
+The Transactions tab supports income and expense creation, editing, detail view, confirmed deletion, category selection, description search, type/category/date-range filters, and paginated results. Its authenticated APIs are `GET /api/categories`, `GET /api/transactions`, `POST /api/transactions`, `PATCH /api/transactions/:id`, and `DELETE /api/transactions/:id`. The backend validates every request, checks category and transaction ownership against the verified user, and stores positive amounts as safe integer paise. Transaction dates are calendar-day values normalized to UTC midnight; date-range end dates are inclusive. Default categories are added idempotently for the authenticated user without overwriting existing categories. Mutations refresh the list after server success rather than using optimistic updates.
+
+The Home dashboard reads the selected month through `GET /api/dashboard?month=YYYY-MM`; `GET /api/dashboard/summary?month=YYYY-MM` returns just the summary. Monthly income, expenses, category spending, and net cash flow are actual sums of saved transaction records. Budget progress compares recorded expense totals with saved monthly budget limits. The transaction model has no pending/confirmation state and no statement-import flow creates transactions, so entries saved through the current user-entered transaction flow count as recorded. Recent transactions are the latest five saved records across all dates. Nemo's insight is a deterministic rule-based summary, not an OpenAI-generated statement.
+
+The Budgets tab provides owner-scoped monthly category budgets through `GET/POST /api/budgets` and `PATCH/DELETE /api/budgets/:id`. Spending, remaining amounts, overspend, and percentage progress are calculated from the selected month's saved expense transactions. Each user can have one budget per expense category and month. The tab also manages savings goals through `GET/POST /api/goals` and `PATCH/DELETE /api/goals/:id`; `POST /api/goals/:id/contributions` records a positive integer-paise contribution atomically. Goal progress can exceed 100% because contributions above the target are allowed; recorded progress is not capped or described as a verified account balance. The goal detail screen celebrates newly crossed 25%, 50%, 75%, and 100% milestones.
+
+Available balance and safe-to-spend are shown as unavailable. There is no verified account balance or dated upcoming-obligation source. The dashboard does not treat monthly net cash flow or onboarding's self-reported savings/repayment figures as a bank balance or a reliable safe-to-spend estimate. Goal contributions are shown as user-recorded saved amounts, not independently verified funds.
+
+Run checks and builds with:
 
 ```sh
 npm run typecheck
@@ -116,7 +132,7 @@ npm run db:seed:categories
 
 Neither script runs automatically. The seed script does not delete or overwrite user data. No Atlas credentials are included in this repository.
 
-Signup, login, logout, and password-reset requests use the Supabase Auth client from the mobile app. The only backend auth endpoint is bearer-token-protected `GET /api/auth/me`; the backend uses Supabase's verified user response to resolve the local MongoDB ObjectId and never trusts a client-supplied user ID. No finance CRUD or OpenAI endpoints are added by this foundation.
+Signup, login, logout, and password-reset requests use the Supabase Auth client from the mobile app. The bearer-token-protected `GET /api/auth/me` endpoint resolves the local MongoDB ObjectId from Supabase's verified user response and never trusts a client-supplied user ID. Transaction, budget, and savings-goal APIs use the same verified identity and owner-scoped MongoDB queries. OpenAI endpoints and integrations are not implemented yet.
 
 Existing MongoDB user documents and their legacy password hashes are retained. The app does not automatically attach an existing profile merely because a Supabase account has the same email; that sign-in is blocked with `ACCOUNT_LINKING_REQUIRED` until an explicit, separately reviewed account-linking process is implemented. No live Atlas data or Supabase project was available for end-to-end account testing.
 

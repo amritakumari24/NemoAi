@@ -30,14 +30,14 @@ export interface UserFields {
   updatedAt?: Date;
 }
 
-const optionalPaiseField = {
+const optionalPaiseField = () => ({
   type: Number,
   min: 0,
   validate: {
     validator: Number.isSafeInteger,
     message: 'Financial amounts must be safe integer paise values.',
   },
-};
+});
 
 const personalSchema = new Schema(
   {
@@ -51,9 +51,9 @@ const personalSchema = new Schema(
 
 const incomeSchema = new Schema(
   {
-    monthlyIncomePaise: optionalPaiseField,
+    monthlyIncomePaise: optionalPaiseField(),
     source: { type: String, trim: true, maxlength: 100 },
-    additionalIncomePaise: optionalPaiseField,
+    additionalIncomePaise: optionalPaiseField(),
     paymentFrequency: { type: String, enum: paymentFrequencies },
   },
   { _id: false, strict: 'throw' },
@@ -61,16 +61,16 @@ const incomeSchema = new Schema(
 
 const expensesSchema = new Schema(
   Object.fromEntries(
-    expenseCategories.map((category) => [category, optionalPaiseField]),
+    expenseCategories.map((category) => [category, optionalPaiseField()]),
   ),
   { _id: false, strict: 'throw' },
 );
 
 const commitmentsSchema = new Schema(
   {
-    existingSavingsPaise: optionalPaiseField,
-    debtPaise: optionalPaiseField,
-    monthlyRepaymentsPaise: optionalPaiseField,
+    existingSavingsPaise: optionalPaiseField(),
+    debtPaise: optionalPaiseField(),
+    monthlyRepaymentsPaise: optionalPaiseField(),
     otherObligations: { type: String, trim: true, maxlength: 500 },
   },
   { _id: false, strict: 'throw' },

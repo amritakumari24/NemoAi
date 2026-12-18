@@ -23,19 +23,21 @@ export function createProfileRouter(
 
   router.get('/', async (request, response) => {
     const user = authenticatedUser(request);
-    response.json(await profileService.get(user.userId));
+    response.json({ profile: await profileService.get(user.userId) });
   });
 
   router.patch('/', async (request, response) => {
     const user = authenticatedUser(request);
     const input = profilePatchSchema.parse(request.body);
-    response.json(await profileService.patch(user.userId, input));
+    response.json({ profile: await profileService.patch(user.userId, input) });
   });
 
   router.post('/onboarding', async (request, response) => {
     const user = authenticatedUser(request);
     const input = onboardingProgressRequestSchema.parse(request.body);
-    response.json(await profileService.saveOnboarding(user.userId, input));
+    response.json({
+      profile: await profileService.saveOnboarding(user.userId, input),
+    });
   });
 
   return router;

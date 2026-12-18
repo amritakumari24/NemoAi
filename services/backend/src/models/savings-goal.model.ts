@@ -7,6 +7,7 @@ export interface SavingsGoalFields {
   userId: Types.ObjectId;
   name: string;
   targetPaise: number;
+  savedPaise: number;
   targetDate?: Date;
   status: SavingsGoalStatus;
 }
@@ -27,6 +28,16 @@ const savingsGoalSchema = new Schema<SavingsGoalFields>(
       validate: {
         validator: Number.isSafeInteger,
         message: 'targetPaise must be a safe integer.',
+      },
+    },
+    savedPaise: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+      validate: {
+        validator: Number.isSafeInteger,
+        message: 'savedPaise must be a nonnegative safe integer.',
       },
     },
     targetDate: { type: Date },

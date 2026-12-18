@@ -1,5 +1,6 @@
 export { AppCard, AppHeader, EmptyState, SectionHeader } from './Content';
 export { AppScreen } from './AppScreen';
+export { DateField } from './DateField';
 export { PrimaryButton, SecondaryButton } from './Buttons';
 export { BottomNavigation } from './BottomNavigation';
 export { ErrorState, LoadingSkeleton, ProgressBar } from './Feedback';

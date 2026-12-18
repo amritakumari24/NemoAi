@@ -208,6 +208,11 @@ const financialGoalListSchema = z
     message: 'Choose each goal only once.',
   });
 
+export const onboardingGoalsSchema = financialGoalListSchema.min(
+  1,
+  'Choose at least one financial goal.',
+);
+
 export const onboardingDataSchema = z
   .object({
     personal: onboardingPersonalSchema.partial().optional(),
@@ -252,7 +257,7 @@ export const onboardingCompletionSchema = z
     income: onboardingIncomeSchema,
     expenses: onboardingExpensesSchema.optional(),
     commitments: onboardingCommitmentsSchema.optional(),
-    goals: financialGoalListSchema.min(1, 'Choose at least one financial goal.'),
+    goals: onboardingGoalsSchema,
   })
   .strict();
 
@@ -303,3 +308,300 @@ export type OnboardingProgressRequest = z.infer<
 >;
 export type ProfileResponse = z.infer<typeof profileResponseSchema>['profile'];
 export type ProfilePatch = z.infer<typeof profilePatchSchema>;
+
+export const transactionKinds = ['income', 'expense'] as const;
+export const transactionKindSchema = z.enum(transactionKinds);
+
+const objectIdSchema = z.string().regex(/^[\da-f]{24}$/i);
+const positiveAmountPaiseSchema = z
+  .number()
+  .int()
+  .safe()
+  .positive('Transaction amount must be greater than zero paise.');
+const transactionDateTimeSchema = z.string().datetime();
+const calendarDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a calendar date in YYYY-MM-DD format.')
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return (
+      !Number.isNaN(date.getTime()) &&
+      date.toISOString().slice(0, 10) === value
+    );
+  }, 'Enter a valid calendar date.');
+
+const transactionDescriptionSchema = z.string().trim().max(500);
+
+export const categoryResponseSchema = z
+  .object({
+    id: objectIdSchema,
+    name: z.string().min(1).max(50),
+    kind: transactionKindSchema,
+    color: z.string().regex(/^#[\da-fA-F]{6}$/).optional(),
+  })
+  .strict();
+
+export const categoryListResponseSchema = z
+  .object({ categories: z.array(categoryResponseSchema) })
+  .strict();
+
+export const transactionCreateSchema = z
+  .object({
+    categoryId: objectIdSchema,
+    kind: transactionKindSchema,
+    amountPaise: positiveAmountPaiseSchema,
+    transactionDate: transactionDateTimeSchema,
+    description: transactionDescriptionSchema.optional().default(''),
+  })
+  .strict();
+
+export const transactionPatchSchema = z
+  .object({
+    categoryId: objectIdSchema.optional(),
+    kind: transactionKindSchema.optional(),
+    amountPaise: positiveAmountPaiseSchema.optional(),
+    transactionDate: transactionDateTimeSchema.optional(),
+    description: transactionDescriptionSchema.optional(),
+  })
+  .strict()
+  .refine((input) => Object.keys(input).length > 0, {
+    message: 'Provide at least one transaction field to update.',
+  });
+
+export const transactionListQuerySchema = z
+  .object({
+    q: z.string().trim().max(100).optional(),
+    kind: transactionKindSchema.optional(),
+    categoryId: objectIdSchema.optional(),
+    from: calendarDateSchema.optional(),
+    to: calendarDateSchema.optional(),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+  })
+  .strict()
+  .refine(
+    ({ from, to }) => !from || !to || from <= to,
+    { message: 'The start date must not be after the end date.' },
+  );
+
+export const transactionResponseSchema = z
+  .object({
+    id: objectIdSchema,
+    categoryId: objectIdSchema,
+    categoryName: z.string().min(1).max(50),
+    categoryColor: z.string().regex(/^#[\da-fA-F]{6}$/).optional(),
+    kind: transactionKindSchema,
+    amountPaise: positiveAmountPaiseSchema,
+    transactionDate: transactionDateTimeSchema,
+    description: transactionDescriptionSchema,
+  })
+  .strict();
+
+export const transactionListResponseSchema = z
+  .object({
+    transactions: z.array(transactionResponseSchema),
+    total: z.number().int().nonnegative(),
+    page: z.number().int().positive(),
+    limit: z.number().int().positive(),
+  })
+  .strict();
+
+export type TransactionKind = z.infer<typeof transactionKindSchema>;
+export type CategoryResponse = z.infer<typeof categoryResponseSchema>;
+export type TransactionCreate = z.infer<typeof transactionCreateSchema>;
+export type TransactionPatch = z.infer<typeof transactionPatchSchema>;
+export type TransactionListQuery = z.infer<typeof transactionListQuerySchema>;
+export type TransactionResponse = z.infer<typeof transactionResponseSchema>;
+export type TransactionListResponse = z.infer<
+  typeof transactionListResponseSchema
+>;
+
+export const dashboardMonthSchema = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use a month in YYYY-MM format.')
+  .refine((value) => Number(value.slice(0, 4)) > 0, 'Enter a valid month.');
+
+export const dashboardQuerySchema = z
+  .object({ month: dashboardMonthSchema.optional() })
+  .strict();
+
+const dashboardPaiseSchema = z.number().int().safe();
+const dashboardNonnegativePaiseSchema = dashboardPaiseSchema.nonnegative();
+const percentageSchema = z.number().finite().nonnegative();
+
+export const budgetCreateSchema = z
+  .object({
+    categoryId: objectIdSchema,
+    month: dashboardMonthSchema,
+    limitPaise: positiveAmountPaiseSchema,
+  })
+  .strict();
+
+export const budgetPatchSchema = z
+  .object({
+    categoryId: objectIdSchema.optional(),
+    month: dashboardMonthSchema.optional(),
+    limitPaise: positiveAmountPaiseSchema.optional(),
+  })
+  .strict()
+  .refine((input) => Object.keys(input).length > 0, {
+    message: 'Provide at least one budget field to update.',
+  });
+
+export const budgetResponseSchema = z
+  .object({
+    id: objectIdSchema,
+    categoryId: objectIdSchema,
+    categoryName: z.string().min(1).max(50),
+    categoryColor: z.string().regex(/^#[\da-fA-F]{6}$/).optional(),
+    month: dashboardMonthSchema,
+    spentPaise: dashboardNonnegativePaiseSchema,
+    limitPaise: positiveAmountPaiseSchema,
+    remainingPaise: dashboardPaiseSchema,
+    overspentPaise: dashboardNonnegativePaiseSchema,
+    isOverspent: z.boolean(),
+    progressPercent: percentageSchema,
+  })
+  .strict();
+
+export const budgetListResponseSchema = z
+  .object({
+    month: dashboardMonthSchema,
+    budgets: z.array(budgetResponseSchema),
+  })
+  .strict();
+
+export const dashboardSummarySchema = z
+  .object({
+    month: dashboardMonthSchema,
+    incomePaise: dashboardNonnegativePaiseSchema,
+    expensesPaise: dashboardNonnegativePaiseSchema,
+    netCashFlowPaise: dashboardPaiseSchema,
+    recordedTransactionCount: z.number().int().nonnegative().safe(),
+    availableBalancePaise: z.null(),
+    safeToSpendPaise: z.null(),
+    safeToSpendReason: z.string().min(1).max(500),
+  })
+  .strict();
+
+export const dashboardExpenseCategorySchema = z
+  .object({
+    categoryId: objectIdSchema,
+    categoryName: z.string().min(1).max(50),
+    color: z.string().regex(/^#[\da-fA-F]{6}$/).optional(),
+    amountPaise: positiveAmountPaiseSchema,
+    sharePercent: z.number().finite().min(0).max(100),
+  })
+  .strict();
+
+export const savingsGoalResponseSchema = z
+  .object({
+    id: objectIdSchema,
+    name: z.string().min(1).max(100),
+    targetPaise: positiveAmountPaiseSchema,
+    targetDate: transactionDateTimeSchema.optional(),
+    status: z.enum(['active', 'paused', 'completed']),
+    savedPaise: dashboardNonnegativePaiseSchema,
+    progressPercent: percentageSchema,
+  })
+  .strict();
+
+export const savingsGoalCreateSchema = z
+  .object({
+    name: z.string().trim().min(1).max(100),
+    targetPaise: positiveAmountPaiseSchema,
+    targetDate: calendarDateSchema.optional(),
+  })
+  .strict();
+
+export const savingsGoalPatchSchema = z
+  .object({
+    name: z.string().trim().min(1).max(100).optional(),
+    targetPaise: positiveAmountPaiseSchema.optional(),
+    targetDate: calendarDateSchema.nullable().optional(),
+  })
+  .strict()
+  .refine((input) => Object.keys(input).length > 0, {
+    message: 'Provide at least one savings goal field to update.',
+  });
+
+export const savingsGoalContributionSchema = z
+  .object({ amountPaise: positiveAmountPaiseSchema })
+  .strict();
+
+export const savingsGoalListResponseSchema = z
+  .object({ goals: z.array(savingsGoalResponseSchema) })
+  .strict();
+
+export const savingsGoalContributionResponseSchema = z
+  .object({
+    goal: savingsGoalResponseSchema,
+    milestonesReached: z.array(
+      z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(75),
+        z.literal(100),
+      ]),
+    ),
+  })
+  .strict();
+
+export const dashboardBudgetProgressSchema = budgetResponseSchema;
+export const dashboardSavingsGoalSchema = savingsGoalResponseSchema;
+
+export const dashboardInsightSchema = z
+  .object({
+    kind: z.enum([
+      'no_activity',
+      'expenses_exceed_income',
+      'income_without_expenses',
+      'largest_expense_category',
+      'balanced_cashflow',
+    ]),
+    largestCategoryName: z.string().min(1).max(50).optional(),
+  })
+  .strict();
+
+export const dashboardResponseSchema = z
+  .object({
+    summary: dashboardSummarySchema,
+    expenseBreakdown: z.array(dashboardExpenseCategorySchema),
+    budgetProgress: z.array(dashboardBudgetProgressSchema),
+    savingsGoals: z.array(dashboardSavingsGoalSchema),
+    recentTransactions: z.array(transactionResponseSchema),
+    insight: dashboardInsightSchema,
+  })
+  .strict();
+
+export const dashboardSummaryResponseSchema = z
+  .object({ summary: dashboardSummarySchema })
+  .strict();
+
+export type DashboardMonth = z.infer<typeof dashboardMonthSchema>;
+export type DashboardSummary = z.infer<typeof dashboardSummarySchema>;
+export type BudgetCreate = z.infer<typeof budgetCreateSchema>;
+export type BudgetPatch = z.infer<typeof budgetPatchSchema>;
+export type BudgetResponse = z.infer<typeof budgetResponseSchema>;
+export type BudgetListResponse = z.infer<typeof budgetListResponseSchema>;
+export type SavingsGoalCreate = z.infer<typeof savingsGoalCreateSchema>;
+export type SavingsGoalPatch = z.infer<typeof savingsGoalPatchSchema>;
+export type SavingsGoalResponse = z.infer<typeof savingsGoalResponseSchema>;
+export type SavingsGoalContribution = z.infer<
+  typeof savingsGoalContributionSchema
+>;
+export type SavingsGoalListResponse = z.infer<
+  typeof savingsGoalListResponseSchema
+>;
+export type SavingsGoalContributionResponse = z.infer<
+  typeof savingsGoalContributionResponseSchema
+>;
+export type DashboardExpenseCategory = z.infer<
+  typeof dashboardExpenseCategorySchema
+>;
+export type DashboardBudgetProgress = z.infer<
+  typeof dashboardBudgetProgressSchema
+>;
+export type DashboardSavingsGoal = z.infer<typeof dashboardSavingsGoalSchema>;
+export type DashboardInsight = z.infer<typeof dashboardInsightSchema>;
+export type DashboardResponse = z.infer<typeof dashboardResponseSchema>;

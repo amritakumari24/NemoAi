@@ -1,0 +1,52 @@
+import { Router } from 'express';
+import {
+  budgetCreateSchema,
+  budgetPatchSchema,
+} from '@nemo/shared';
+import type {
+  AuthenticatedProfileResolver,
+  SupabaseTokenVerifier,
+} from '../auth/types.js';
+import {
+  authenticatedUser,
+  requireAuthentication,
+} from '../middleware/authenticate.js';
+import type { BudgetService } from '../budgets/budget-service.js';
+
+export function createBudgetsRouter(
+  verifyToken: SupabaseTokenVerifier,
+  resolveProfile: AuthenticatedProfileResolver,
+  budgetService: BudgetService,
+): Router {
+  const router = Router();
+  router.use(requireAuthentication(verifyToken, resolveProfile));
+
+  router.get('/', async (request, response) => {
+    const user = authenticatedUser(request);
+    response.json(await budgetService.list(user.userId, request.query));
+  });
+
+  router.post('/', async (request, response) => {
+    const user = authenticatedUser(request);
+    const input = budgetCreateSchema.parse(request.body);
+    response.status(201).json(
+      await budgetService.create(user.userId, input),
+    );
+  });
+
+  router.patch('/:id', async (request, response) => {
+    const user = authenticatedUser(request);
+    const input = budgetPatchSchema.parse(request.body);
+    response.json(
+      await budgetService.update(user.userId, request.params.id!, input),
+    );
+  });
+
+  router.delete('/:id', async (request, response) => {
+    const user = authenticatedUser(request);
+    await budgetService.remove(user.userId, request.params.id!);
+    response.status(204).end();
+  });
+
+  return router;
+}

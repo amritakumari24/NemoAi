@@ -73,6 +73,76 @@ The MongoDB change was a new persistence foundation, not a transfer from an exis
 - A live authenticated browser session was not available because `apps/mobile/.env` has no Supabase project configuration. The authenticated screens and bottom navigation therefore could not be exercised interactively in the browser; they remain protected by the existing auth guard.
 - No new runtime dependencies were added. Nemo is a custom view-based mascot; its native-driver animation is decorative and has `pointerEvents="none"`.
 
+## Chunk 5 — Financial Onboarding
+
+- [x] Confirm the minimum required completion fields with the user
+- [x] Add shared strict Zod contracts and optional User onboarding data without modifying existing documents
+- [x] Add token-protected `GET /api/profile`, `PATCH /api/profile`, and `POST /api/profile/onboarding`
+- [x] Derive ownership only from the verified Supabase identity and test rejection of client-supplied user IDs
+- [x] Add a five-step mobile onboarding flow with validation, back navigation, saved progress, resume behavior, and completed-profile editing
+- [x] Gate authenticated dashboard navigation until onboarding is complete
+- [x] Convert rupee input to safe integer paise with decimal-string/BigInt arithmetic
+- [x] Update README and architecture documentation
+- [x] Run workspace typechecks, targeted tests, lint, and builds
+- [ ] Verify signup-to-onboarding persistence against configured Supabase and MongoDB Atlas services
+
+### Completion rule
+
+Required to complete: full name, age range, occupation, employment status, monthly income, income source, payment frequency, and at least one financial goal. Expenses, financial commitments, and additional income can be skipped. Saving a draft does not mark onboarding complete.
+
+### Validation and limitations
+
+- Backend API tests cover profile read/update, authenticated ownership, rejection of spoofed owner IDs, draft persistence, incomplete completion rejection, and successful completion with only required data.
+- Mobile utility tests cover paise conversion, cent formatting, excessive decimal precision, and safe-integer bounds.
+- Expo web export generated the new onboarding route bundle. The local Expo development server started successfully under Node 22.13.0.
+- No live Supabase project or Atlas URI is configured, so actual account creation and persistence across app restarts remain unverified. No live database operation or existing user data modification was performed.
+
+## Chunk 6 — Transaction Management
+
+- [x] Add shared strict Zod contracts for categories, transaction CRUD, filters, and API responses
+- [x] Implement authenticated category listing and owner-scoped MongoDB transaction CRUD, search, filters, and pagination
+- [x] Enforce category ownership/kind checks, positive integer-paise amounts, and inclusive calendar-day filtering
+- [x] Add mobile category loading, transaction list/detail, add/edit/delete, search, type/category/date filters, and pagination
+- [x] Add native date selection and calendar-safe UTC conversion; retain decimal-string/BigInt rupee conversion
+- [x] Refresh server data after successful mutations without optimistic updates
+- [x] Add tests for scoped API CRUD, category ownership, filters, paise display, and calendar-date round trips
+- [x] Update README and architecture documentation
+- [x] Run workspace typechecks, tests, lint, and builds
+- [ ] Verify persistence and native Android interactions against configured MongoDB Atlas/Supabase services and an Android device/emulator
+
+### Completion notes
+
+- Default categories are inserted only when missing for the authenticated user; existing categories and transaction data are not overwritten or deleted.
+- List queries are always user-scoped, use escaped case-insensitive description matching, sort by transaction date, and are limited to at most 100 results per page. The mobile UI requests 50 at a time.
+- Calendar dates are sent as UTC-midnight ISO timestamps. Start dates are inclusive and end dates are inclusive by converting the query's end date to the following UTC day.
+- Mobile mutations are followed by a server refresh. Delete requires explicit confirmation, and API/network failures are displayed rather than treated as success.
+- Live Atlas/Supabase credentials and an Android emulator/device are not configured here, so cloud persistence, native picker behavior, and full authenticated device flows remain unverified.
+- Workspace checks and Expo web export pass on the installed Node.js 20.20.0, but Expo emits its unsupported-version warning; use the documented Node.js 22.13+ runtime for supported development.
+
+## Chunk 7 — Dashboard and Financial Engine
+
+- [x] Add shared strict schemas for month selection, summary, category spending, budgets, goals, recent transactions, and insights
+- [x] Implement authenticated `GET /api/dashboard` and `GET /api/dashboard/summary`
+- [x] Add a separate financial calculation service using exact integer/BigInt validation and safe-total overflow handling
+- [x] Calculate selected-month income, expenses, net cash flow, category spending, and budget progress from owner-scoped MongoDB records
+- [x] Add recent transactions and a deterministic Nemo insight based only on recorded transaction data
+- [x] Build the mobile monthly dashboard with summary cards, expense/budget bars, goal targets, recent activity, and month navigation
+- [x] Refresh dashboard data on focus so successful transaction changes are reflected
+- [x] Keep balance and safe-to-spend unavailable rather than infer an account balance from transaction cash flow
+- [x] Add tests for exact totals, overflow rejection, month boundaries, API authentication/ownership, budgets, categories, and unavailable goal progress
+- [x] Update README and architecture documentation
+- [x] Run workspace typechecks, tests, lint, and builds
+- [ ] Verify live Atlas aggregation and authenticated native Android flows with configured services/device
+
+### Calculation policy and limitations
+
+- Current transaction management persists user-entered transactions directly; there is no pending/confirmation field or statement-import flow. All currently saved transaction entries are treated as recorded/confirmed. Any future import or review workflow must add and filter a real confirmation state.
+- Monthly ranges are UTC start-inclusive/end-exclusive and use Decimal128 aggregation before converting totals to safe integer paise. Recent activity is the five latest saved transactions across all dates.
+- Budget progress is actual expense spending for the selected month compared with the saved budget limit for that month. Savings goal contributions were implemented in Chunk 8.
+- The user selected the policy to show safe-to-spend as unavailable until verified balance and planning data exist. No bank balance, opening balance, or dated upcoming obligations are available; onboarding estimates and manually recorded goal contributions are not treated as verified funds. The API returns `null` for available balance and safe-to-spend with an explanation.
+- Nemo's insight is deterministic and based on recorded transactions. It is not presented as an OpenAI-generated answer.
+- Live Atlas/Supabase credentials and an Android emulator/device are unavailable. Expo web build succeeds on Node 20.20.0 but warns that the supported project runtime is Node 22.13+.
+
 ## Validation and remaining work
 
 - Before Chunk 3, `npm run typecheck`, `npm test` (10 tests), `npm run lint`, and `npm run build` passed for the MongoDB foundation.
@@ -85,3 +155,36 @@ The MongoDB change was a new persistence foundation, not a transfer from an exis
 No live Atlas database or Supabase project credentials are configured in this workspace. The Auth flow was validated locally with injected token/profile resolvers, but actual signup, login, email reset, and restart persistence against the user's Supabase project remain pending configuration. Before using an existing Atlas database, run the additive `npm run db:indexes` operation explicitly to create the new unique sparse Supabase identity index; it does not drop existing indexes or modify user documents.
 
 Existing MongoDB user documents with the same email are not automatically attached to a Supabase identity. They receive `ACCOUNT_LINKING_REQUIRED` until a separately reviewed account-linking process is implemented. No existing database or user data was accessed or changed, and no destructive database operation was performed.
+
+## Chunk 8 — Budgets and Savings Goals
+
+- [x] Add strict shared Zod contracts for monthly budgets, savings goals, contributions, and dashboard progress
+- [x] Implement authenticated, user-scoped budget CRUD and monthly spending calculations
+- [x] Implement authenticated, user-scoped savings-goal CRUD and atomically persisted contributions
+- [x] Preserve existing goal documents additively by treating missing savedPaise as zero; do not run a migration or database operation
+- [x] Expose actual savings progress and overspend amounts on the dashboard
+- [x] Build month-selectable category budgets with editing, deletion confirmation, loading/error/empty states, and progress indicators
+- [x] Build savings-goal create, detail, edit, contribution, milestone, and deletion flows
+- [x] Support contributions above target and show uncapped actual progress
+- [x] Add tests for budget formulas, duplicate plans, ownership isolation, goal progress persistence, milestones, over-target contributions, and dashboard updates
+- [x] Update README and architecture documentation
+- [x] Run full workspace typecheck, complete tests, lint, and builds
+- [ ] Verify live Atlas persistence and native Android interactions against configured services/device
+
+### Chunk 8 implementation notes
+
+- Budget limits are unique per authenticated user, expense category, and UTC month. Progress uses monthly saved expense transactions, integer paise, and reports negative remaining values plus a positive overspend amount when over limit.
+- SavingsGoal gains an additive `savedPaise` field with a Mongoose default of zero. Reads map historical documents missing the field to zero; no database backfill is required.
+- Contribution writes use one owner-filtered atomic MongoDB update pipeline, so concurrent increments do not overwrite each other. Contributions can exceed the target; status becomes completed at the target, and actual percentage is not capped.
+- New goal contributions crossing 25%, 50%, 75%, or 100% return those milestones to the client for a supportive Nemo message. They are celebrations of recorded progress, not a financial guarantee.
+- Dashboard now surfaces actual saved contributions and goal percentages. Available balance and safe-to-spend remain unavailable; recorded contributions do not establish that funds are held in a verified account.
+- Tests use in-memory repository doubles and injected test authentication; they do not connect to Atlas or alter user data.
+
+### Chunk 8 validation and limitations
+
+- `npm run typecheck` passed for mobile, backend, and shared workspaces.
+- `npm test` passed: 7 mobile tests and 23 backend tests. New coverage checks monthly spend/remaining/overspend, duplicate monthly category budgets, authenticated owner isolation, goal create/edit/delete, atomically modeled contribution persistence, milestone crossings, over-target progress, paise validation, and dashboard goal progress.
+- `npm run lint` passed.
+- `npm run build` passed for shared, backend, and Expo web export; the generated web bundles include the Budgets and dynamic goal-detail routes.
+- The Expo exporter warns that the installed Node.js 20.20.0 is unsupported; the repository requires Node.js 22.13+. Its web export still completed. Starting the Expo development server under Node 20 failed in Expo's TypeScript route-generation prerequisite, so live interactive preview and regenerated typed-route metadata were unavailable.
+- No live Atlas/Supabase credentials or Android emulator/device are configured. Runtime persistence and native Android interactions remain to be verified against configured services/device. No database or existing user data was changed.

@@ -58,12 +58,16 @@ function mergeOnboardingData(
 }
 
 function toProfileResponse(profile: UserProfileDocument): ProfileResponse {
-  const onboarding = profile.onboarding;
+  const plainProfile = profile.toObject({
+    depopulate: true,
+    versionKey: false,
+  });
+  const onboarding = plainProfile.onboarding;
   return profileResponseSchema.parse({
     profile: {
-      id: profile._id.toString(),
-      email: profile.email,
-      displayName: profile.displayName,
+      id: plainProfile._id.toString(),
+      email: plainProfile.email,
+      displayName: plainProfile.displayName,
       onboarding: {
         status: onboarding?.status ?? 'not_started',
         currentStep: onboarding?.currentStep ?? 'personal',
@@ -107,9 +111,21 @@ export function createProfileService(
 
       profile.displayName = validatedInput.displayName;
       if (profile.onboarding) {
-        profile.onboarding.data.personal = {
-          ...profile.onboarding.data.personal,
-          fullName: validatedInput.displayName,
+        const plainOnboarding = profile.toObject({
+          depopulate: true,
+          versionKey: false,
+        }).onboarding;
+        if (plainOnboarding) {
+          profile.onboarding = {
+            ...plainOnboarding,
+            data: {
+              ...plainOnboarding.data,
+              personal: {
+                ...plainOnboarding.data.personal,
+                fullName: validatedInput.displayName,
+              },
+            },
+          }
         };
       }
 
@@ -124,8 +140,12 @@ export function createProfileService(
       }
 
       const validatedInput = onboardingProgressRequestSchema.parse(input);
+      const currentData = profile.toObject({
+        depopulate: true,
+        versionKey: false,
+      }).onboarding?.data;
       const data = mergeOnboardingData(
-        profile.onboarding?.data,
+        currentData,
         validatedInput.data,
       );
       const wasCompleted = profile.onboarding?.status === 'completed';

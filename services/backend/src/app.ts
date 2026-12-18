@@ -10,7 +10,44 @@ import { createSupabaseAccessTokenVerifier } from './auth/supabase-token.js';
 import type { AppEnvironment } from './config/env.js';
 import { errorHandler, notFoundHandler } from './errors/error-handler.js';
 import { createAuthRouter } from './routes/auth.js';
+import { createBudgetsRouter } from './routes/budgets.js';
+import { createCategoriesRouter } from './routes/categories.js';
+import { createDashboardRouter } from './routes/dashboard.js';
+import { createGoalsRouter } from './routes/goals.js';
 import { createProfileRouter } from './routes/profile.js';
+import { createTransactionsRouter } from './routes/transactions.js';
+import {
+  createBudgetService,
+  type BudgetService,
+} from './budgets/budget-service.js';
+import {
+  mongoBudgetRepository,
+  type BudgetRepository,
+} from './budgets/budget-repository.js';
+import {
+  createGoalService,
+  type GoalService,
+} from './goals/goal-service.js';
+import {
+  mongoGoalRepository,
+  type GoalRepository,
+} from './goals/goal-repository.js';
+import {
+  createDashboardService,
+  type DashboardService,
+} from './dashboard/dashboard-service.js';
+import {
+  mongoDashboardRepository,
+  type DashboardRepository,
+} from './dashboard/dashboard-repository.js';
+import {
+  createTransactionService,
+  type TransactionService,
+} from './transactions/transaction-service.js';
+import {
+  mongoTransactionRepository,
+  type TransactionRepository,
+} from './transactions/transaction-repository.js';
 import {
   createProfileService,
   type ProfileService,
@@ -25,6 +62,14 @@ export interface AppAuthDependencies {
   resolveProfile?: AuthenticatedProfileResolver;
   profileRepository?: ProfileRepository;
   profileService?: ProfileService;
+  transactionRepository?: TransactionRepository;
+  transactionService?: TransactionService;
+  dashboardRepository?: DashboardRepository;
+  dashboardService?: DashboardService;
+  budgetRepository?: BudgetRepository;
+  budgetService?: BudgetService;
+  goalRepository?: GoalRepository;
+  goalService?: GoalService;
 }
 
 export function createApp(
@@ -42,6 +87,25 @@ export function createApp(
     createProfileService(
       authDependencies.profileRepository ?? mongoProfileRepository,
     );
+  const transactionService =
+    authDependencies.transactionService ??
+    createTransactionService(
+      authDependencies.transactionRepository ?? mongoTransactionRepository,
+    );
+  const dashboardRepository =
+    authDependencies.dashboardRepository ?? mongoDashboardRepository;
+  const dashboardService =
+    authDependencies.dashboardService ??
+    createDashboardService(dashboardRepository);
+  const budgetService =
+    authDependencies.budgetService ??
+    createBudgetService(
+      authDependencies.budgetRepository ?? mongoBudgetRepository,
+      dashboardRepository,
+    );
+  const goalService =
+    authDependencies.goalService ??
+    createGoalService(authDependencies.goalRepository ?? mongoGoalRepository);
 
   app.disable('x-powered-by');
   app.use(cors({ origin: environment.CORS_ORIGIN }));
@@ -60,6 +124,26 @@ export function createApp(
   app.use(
     '/api/profile',
     createProfileRouter(verifyToken, resolveProfile, profileService),
+  );
+  app.use(
+    '/api/categories',
+    createCategoriesRouter(verifyToken, resolveProfile, transactionService),
+  );
+  app.use(
+    '/api/transactions',
+    createTransactionsRouter(verifyToken, resolveProfile, transactionService),
+  );
+  app.use(
+    '/api/dashboard',
+    createDashboardRouter(verifyToken, resolveProfile, dashboardService),
+  );
+  app.use(
+    '/api/budgets',
+    createBudgetsRouter(verifyToken, resolveProfile, budgetService),
+  );
+  app.use(
+    '/api/goals',
+    createGoalsRouter(verifyToken, resolveProfile, goalService),
   );
   app.use(notFoundHandler);
   app.use(errorHandler);

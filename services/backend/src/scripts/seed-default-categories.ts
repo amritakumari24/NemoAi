@@ -3,18 +3,9 @@ import 'dotenv/config';
 import { Types } from 'mongoose';
 import { loadEnvironment } from '../config/env.js';
 import { connectToDatabase, disconnectFromDatabase } from '../database/connection.js';
+import { defaultCategories } from '../categories/default-categories.js';
 import { CategoryModel } from '../models/category.model.js';
 import { UserModel } from '../models/user.model.js';
-
-const defaultCategories = [
-  { name: 'Salary', kind: 'income' },
-  { name: 'Other income', kind: 'income' },
-  { name: 'Food', kind: 'expense' },
-  { name: 'Transport', kind: 'expense' },
-  { name: 'Housing', kind: 'expense' },
-  { name: 'Health', kind: 'expense' },
-  { name: 'Shopping', kind: 'expense' },
-] as const;
 
 async function seedCategories(): Promise<void> {
   const environment = loadEnvironment();

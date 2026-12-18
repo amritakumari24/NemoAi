@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Redirect, Stack } from 'expo-router';
+import { Redirect, Stack, useSegments } from 'expo-router';
 import { AuthButton, AuthNotice, AuthScreen } from '../../components/auth/AuthComponents';
 import { AuthLoadingScreen } from '../../components/auth/AuthLoadingScreen';
 import { useAuth } from '../../contexts/AuthContext';
+import { useProfile } from '../../contexts/ProfileContext';
 import { authErrorMessage } from '../../services/api';
 
 export default function ProtectedAppLayout() {
@@ -14,22 +15,30 @@ export default function ProtectedAppLayout() {
     session,
     signOut,
   } = useAuth();
+  const {
+    profile: financialProfile,
+    isLoading: isProfileLoading,
+    error: profileError,
+    refreshProfile,
+  } = useProfile();
+  const segments = useSegments();
+  const isOnboardingRoute = segments.join('/').includes('/onboarding');
   const [actionError, setActionError] = useState<string | null>(null);
   const [isRetrying, setIsRetrying] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
 
-  if (isLoading) {
+  if (isLoading || isProfileLoading) {
     return <AuthLoadingScreen />;
   }
   if (!session) {
     return <Redirect href="/(auth)/login" />;
   }
-  if (!profile) {
+  if (!profile || !financialProfile) {
     const retry = async () => {
       setActionError(null);
       setIsRetrying(true);
       try {
-        await retryProfileSync();
+        await Promise.all([retryProfileSync(), refreshProfile()]);
       } catch (error) {
         setActionError(authErrorMessage(error));
       } finally {
@@ -54,7 +63,12 @@ export default function ProtectedAppLayout() {
         eyebrow="PROFILE CHECK"
         title="One more step."
       >
-        <AuthNotice>{actionError ?? authError ?? 'Try again or sign out.'}</AuthNotice>
+        <AuthNotice>
+          {actionError ??
+            profileError ??
+            authError ??
+            'Try again or sign out.'}
+        </AuthNotice>
         <AuthButton
           label="Try again"
           loading={isRetrying}
@@ -68,6 +82,13 @@ export default function ProtectedAppLayout() {
         />
       </AuthScreen>
     );
+  }
+
+  if (
+    financialProfile.onboarding.status !== 'completed' &&
+    !isOnboardingRoute
+  ) {
+    return <Redirect href="/(app)/onboarding" />;
   }
 
   return <Stack screenOptions={{ animation: 'fade', headerShown: false }} />;

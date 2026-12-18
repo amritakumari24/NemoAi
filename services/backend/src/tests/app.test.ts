@@ -8,6 +8,8 @@ import { AppError } from '../errors/app-error.js';
 import { requireAuthentication, authenticatedUser } from '../middleware/authenticate.js';
 import { createApp } from '../app.js';
 import type { AppEnvironment } from '../config/env.js';
+import { UserModel } from '../models/user.model.js';
+import type { ProfileRepository } from '../profile/profile-repository.js';
 
 const environment: AppEnvironment = {
   NODE_ENV: 'test',
@@ -31,6 +33,40 @@ const authenticatedProfile = {
   displayName: 'Test User',
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
 };
+
+async function startProfileTestServer() {
+  const document = new UserModel({
+    _id: authenticatedProfile.userId,
+    email: authenticatedProfile.email,
+    displayName: authenticatedProfile.displayName,
+    supabaseUserId: authenticatedProfile.supabaseUserId,
+  });
+  const repository: ProfileRepository = {
+    findById: async (userId) =>
+      userId.equals(document._id) ? document : null,
+    save: async (profile) => profile,
+  };
+  const server = createApp(environment, {
+    verifySupabaseToken: async (token) => {
+      if (token !== 'valid-supabase-token') {
+        throw new AppError(401, 'INVALID_TOKEN', 'The access token is invalid.');
+      }
+      return identity;
+    },
+    resolveProfile: async () => authenticatedProfile,
+    profileRepository: repository,
+  }).listen(0);
+  await once(server, 'listening');
+
+  const address = server.address() as AddressInfo;
+  return {
+    baseUrl: `http://127.0.0.1:${address.port}`,
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      }),
+  };
+}
 
 test('health remains public and /me returns the profile mapped from the verified token', async () => {
   const server = createApp(environment, {
@@ -120,5 +156,215 @@ test('protected handlers ignore client-supplied user IDs and derive identity fro
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));
     });
+  }
+});
+
+test('profile reads are scoped to the authenticated MongoDB user', async () => {
+  const server = await startProfileTestServer();
+
+  try {
+    const response = await fetch(`${server.baseUrl}/api/profile`, {
+      headers: { authorization: 'Bearer valid-supabase-token' },
+    });
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      profile: {
+        id: authenticatedProfile.userId.toString(),
+        email: authenticatedProfile.email,
+        displayName: authenticatedProfile.displayName,
+        onboarding: {
+          status: 'not_started',
+          currentStep: 'personal',
+          data: {},
+          completedAt: null,
+        },
+      },
+    });
+
+    const unauthenticatedResponse = await fetch(
+      `${server.baseUrl}/api/profile`,
+    );
+    assert.equal(unauthenticatedResponse.status, 401);
+  } finally {
+    await server.close();
+  }
+});
+
+test('profile updates accept only fields for the authenticated account', async () => {
+  const server = await startProfileTestServer();
+
+  try {
+    const headers = {
+      authorization: 'Bearer valid-supabase-token',
+      'content-type': 'application/json',
+    };
+    const spoofedOwnerResponse = await fetch(`${server.baseUrl}/api/profile`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({
+        displayName: 'Nemo User',
+        userId: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      }),
+    });
+    assert.equal(spoofedOwnerResponse.status, 400);
+
+    const response = await fetch(`${server.baseUrl}/api/profile`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ displayName: 'Nemo User' }),
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.profile.displayName, 'Nemo User');
+  } finally {
+    await server.close();
+  }
+});
+
+test('onboarding saves drafts and rejects client-supplied ownership fields', async () => {
+  const server = await startProfileTestServer();
+
+  try {
+    const headers = {
+      authorization: 'Bearer valid-supabase-token',
+      'content-type': 'application/json',
+    };
+    const spoofedOwnerResponse = await fetch(
+      `${server.baseUrl}/api/profile/onboarding`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          currentStep: 'income',
+          data: { personal: { fullName: 'Another User' } },
+          userId: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+        }),
+      },
+    );
+    assert.equal(spoofedOwnerResponse.status, 400);
+
+    const draftResponse = await fetch(
+      `${server.baseUrl}/api/profile/onboarding`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          currentStep: 'income',
+          data: { personal: { fullName: 'Nemo User' } },
+        }),
+      },
+    );
+    const result = await draftResponse.json();
+    assert.equal(draftResponse.status, 200, JSON.stringify(result));
+    assert.equal(result.profile.onboarding.status, 'in_progress');
+    assert.equal(result.profile.onboarding.currentStep, 'income');
+    assert.equal(result.profile.onboarding.data.personal.fullName, 'Nemo User');
+
+    const nameUpdate = await fetch(`${server.baseUrl}/api/profile`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ displayName: 'Updated User' }),
+    });
+    assert.equal(nameUpdate.status, 200);
+
+    const incomeDraftResponse = await fetch(
+      `${server.baseUrl}/api/profile/onboarding`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          currentStep: 'expenses',
+          data: {
+            income: {
+              monthlyIncomePaise: 8500000,
+              source: 'Salary',
+              paymentFrequency: 'monthly',
+            },
+          },
+        }),
+      },
+    );
+    assert.equal(incomeDraftResponse.status, 200);
+    const incomeDraft = await incomeDraftResponse.json();
+    assert.equal(
+      incomeDraft.profile.onboarding.data.personal.fullName,
+      'Updated User',
+    );
+    assert.equal(
+      incomeDraft.profile.onboarding.data.income.monthlyIncomePaise,
+      8500000,
+    );
+
+    const resumedResponse = await fetch(`${server.baseUrl}/api/profile`, {
+      headers,
+    });
+    assert.equal(resumedResponse.status, 200);
+    const resumed = await resumedResponse.json();
+    assert.equal(resumed.profile.onboarding.currentStep, 'expenses');
+    assert.equal(
+      resumed.profile.onboarding.data.personal.fullName,
+      'Updated User',
+    );
+    assert.equal(resumed.profile.onboarding.data.income.source, 'Salary');
+  } finally {
+    await server.close();
+  }
+});
+
+test('onboarding completion requires the minimum validated fields and at least one goal', async () => {
+  const server = await startProfileTestServer();
+
+  try {
+    const headers = {
+      authorization: 'Bearer valid-supabase-token',
+      'content-type': 'application/json',
+    };
+    const incompleteResponse = await fetch(
+      `${server.baseUrl}/api/profile/onboarding`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          currentStep: 'goals',
+          complete: true,
+          data: { goals: ['build_savings'] },
+        }),
+      },
+    );
+    assert.equal(incompleteResponse.status, 400);
+
+    const completeResponse = await fetch(
+      `${server.baseUrl}/api/profile/onboarding`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          currentStep: 'goals',
+          complete: true,
+          data: {
+            personal: {
+              fullName: 'Nemo User',
+              ageRange: '25_34',
+              occupation: 'Designer',
+              employmentStatus: 'employed',
+            },
+            income: {
+              monthlyIncomePaise: 8500000,
+              source: 'Salary',
+              paymentFrequency: 'monthly',
+            },
+            goals: ['build_savings'],
+          },
+        }),
+      },
+    );
+    const result = await completeResponse.json();
+    assert.equal(completeResponse.status, 200, JSON.stringify(result));
+    assert.equal(result.profile.onboarding.status, 'completed');
+    assert.ok(result.profile.onboarding.completedAt);
+    assert.equal(result.profile.displayName, 'Nemo User');
+  } finally {
+    await server.close();
   }
 });

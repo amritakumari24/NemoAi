@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import {
   AppCard,
   AppHeader,
@@ -11,12 +12,14 @@ import {
 } from '../../../components/ui';
 import { AuthNotice } from '../../../components/auth/AuthComponents';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useProfile } from '../../../contexts/ProfileContext';
 import { authErrorMessage } from '../../../services/api';
 import { useTheme } from '../../../theme/ThemeContext';
 import { radii, spacing } from '../../../theme/tokens';
 
 export default function ProfileScreen() {
   const { profile, signOut } = useAuth();
+  const { profile: financialProfile } = useProfile();
   const { colors } = useTheme();
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -44,17 +47,39 @@ export default function ProfileScreen() {
       <AppCard layout="profile">
         <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
           <Text style={[styles.avatarText, { color: colors.onPrimary }]}>
-            {profile?.displayName.slice(0, 1).toUpperCase() ?? 'N'}
+            {(financialProfile?.displayName ?? profile?.displayName)
+              ?.slice(0, 1)
+              .toUpperCase() ?? 'N'}
           </Text>
         </View>
         <View style={styles.profileCopy}>
           <Text style={[styles.name, { color: colors.text }]}>
-            {profile?.displayName}
+            {financialProfile?.displayName ?? profile?.displayName}
           </Text>
           <Text style={[styles.email, { color: colors.secondaryText }]}>
             {profile?.email}
           </Text>
         </View>
+      </AppCard>
+
+      <AppCard>
+        <SectionHeader title="Financial profile" />
+        <Text style={[styles.aboutCopy, { color: colors.secondaryText }]}>
+          Your onboarding details are private and can be updated at any time.
+        </Text>
+        <View style={styles.aboutButton}>
+          <SecondaryButton
+            label="Edit onboarding details"
+            onPress={() =>
+              router.push('/(app)/onboarding?edit=true')
+            }
+          />
+        </View>
+        {financialProfile ? (
+          <Text style={[styles.status, { color: colors.secondaryText }]}>
+            Status: {financialProfile.onboarding.status.replace('_', ' ')}
+          </Text>
+        ) : null}
       </AppCard>
 
       <AppCard>
@@ -135,6 +160,11 @@ const styles = StyleSheet.create({
   },
   aboutButton: {
     marginTop: spacing.lg,
+  },
+  status: {
+    marginTop: spacing.md,
+    fontSize: 12,
+    textTransform: 'capitalize',
   },
   modalCopy: {
     fontSize: 14,

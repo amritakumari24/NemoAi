@@ -81,6 +81,37 @@ test('user profiles support Supabase identity without discarding legacy password
   );
 });
 
+test('onboarding income is stored as safe integer paise', async () => {
+  const invalidProfile = new UserModel({
+    email: 'person@example.com',
+    displayName: 'Test User',
+    onboarding: {
+      status: 'in_progress',
+      currentStep: 'income',
+      data: { income: { monthlyIncomePaise: 100.5 } },
+    },
+  });
+  await assert.rejects(
+    invalidProfile.validate(),
+    (error: unknown) =>
+      error instanceof mongoose.Error.ValidationError &&
+      Object.keys(error.errors).some((path) =>
+        path.includes('monthlyIncomePaise'),
+      ),
+  );
+
+  const validProfile = new UserModel({
+    email: 'person@example.com',
+    displayName: 'Test User',
+    onboarding: {
+      status: 'in_progress',
+      currentStep: 'income',
+      data: { income: { monthlyIncomePaise: 12345 } },
+    },
+  });
+  await assert.doesNotReject(validProfile.validate());
+});
+
 test('financial models reject fractional or unsafe paise amounts', async () => {
   const invalidDocuments = [
     new TransactionModel({
@@ -100,6 +131,12 @@ test('financial models reject fractional or unsafe paise amounts', async () => {
       userId,
       name: 'Emergency fund',
       targetPaise: 250.25,
+    }),
+    new SavingsGoalModel({
+      userId,
+      name: 'Travel',
+      targetPaise: 10000,
+      savedPaise: Number.MAX_SAFE_INTEGER + 1,
     }),
   ];
 

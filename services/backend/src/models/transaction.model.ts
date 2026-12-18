@@ -11,6 +11,8 @@ export interface TransactionFields {
   transactionDate: Date;
   description: string;
   statementId?: Types.ObjectId;
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 const transactionSchema = new Schema<TransactionFields>(
