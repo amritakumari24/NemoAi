@@ -1,6 +1,10 @@
 import { Platform } from 'react-native';
 import {
   authProfileResponseSchema,
+  aiChatRequestSchema,
+  aiChatResponseSchema,
+  aiConversationListResponseSchema,
+  aiConversationResponseSchema,
   budgetCreateSchema,
   budgetListResponseSchema,
   budgetPatchSchema,
@@ -36,6 +40,9 @@ import {
   type TransactionPatch,
   type TransactionResponse,
   type AuthProfile,
+  type AiChatResponse,
+  type AiConversationListResponse,
+  type AiConversationResponse,
   type BudgetCreate,
   type BudgetListResponse,
   type BudgetPatch,
@@ -382,6 +389,54 @@ export async function deleteSavingsGoal(
   await authenticatedApiRequest(
     accessToken,
     `/goals/${encodeURIComponent(id)}`,
+    'DELETE',
+  );
+}
+
+export async function sendAiChatMessage(
+  accessToken: string,
+  input: { message: string; conversationId?: string },
+): Promise<AiChatResponse> {
+  const validatedInput = aiChatRequestSchema.parse(input);
+  const result = await authenticatedApiRequest(
+    accessToken,
+    '/ai/chat',
+    'POST',
+    validatedInput,
+  );
+  return aiChatResponseSchema.parse(result);
+}
+
+export async function fetchAiConversations(
+  accessToken: string,
+): Promise<AiConversationListResponse> {
+  const result = await authenticatedApiRequest(
+    accessToken,
+    '/ai/conversations',
+    'GET',
+  );
+  return aiConversationListResponseSchema.parse(result);
+}
+
+export async function fetchAiConversation(
+  accessToken: string,
+  id: string,
+): Promise<AiConversationResponse> {
+  const result = await authenticatedApiRequest(
+    accessToken,
+    `/ai/conversations/${encodeURIComponent(id)}`,
+    'GET',
+  );
+  return aiConversationResponseSchema.parse(result);
+}
+
+export async function deleteAiConversation(
+  accessToken: string,
+  id: string,
+): Promise<void> {
+  await authenticatedApiRequest(
+    accessToken,
+    `/ai/conversations/${encodeURIComponent(id)}`,
     'DELETE',
   );
 }

@@ -5,6 +5,8 @@ export interface ChatSessionFields {
   userId: Types.ObjectId;
   title: string;
   archivedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 const chatSessionSchema = new Schema<ChatSessionFields>(

@@ -13,6 +13,8 @@ const environmentSchema = z.object({
     ),
   SUPABASE_URL: z.string().url(),
   SUPABASE_PUBLISHABLE_KEY: z.string().trim().min(1),
+  OPENAI_API_KEY: z.string().trim().min(1).optional(),
+  OPENAI_MODEL: z.string().trim().min(1).optional(),
   CORS_ORIGIN: z.string().url().default('http://localhost:8081'),
   SEED_USER_ID: z.string().regex(/^[\da-f]{24}$/i).optional(),
 });

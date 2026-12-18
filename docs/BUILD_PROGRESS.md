@@ -188,3 +188,36 @@ Existing MongoDB user documents with the same email are not automatically attach
 - `npm run build` passed for shared, backend, and Expo web export; the generated web bundles include the Budgets and dynamic goal-detail routes.
 - The Expo exporter warns that the installed Node.js 20.20.0 is unsupported; the repository requires Node.js 22.13+. Its web export still completed. Starting the Expo development server under Node 20 failed in Expo's TypeScript route-generation prerequisite, so live interactive preview and regenerated typed-route metadata were unavailable.
 - No live Atlas/Supabase credentials or Android emulator/device are configured. Runtime persistence and native Android interactions remain to be verified against configured services/device. No database or existing user data was changed.
+
+## Chunk 9 — Nemo AI Assistant
+
+- [x] Inspect existing conversation models, dashboard calculations, authentication, and mobile API patterns before adding AI behavior
+- [x] Add strict shared request/response contracts and backend-only OpenAI configuration
+- [x] Add owner-scoped conversation and message persistence with structured financial-tool metadata
+- [x] Implement backend read-only tools for monthly income/expenses, category spending, remaining budget, savings progress, recurring-data availability, largest categories, budget overview, and purchase simulation
+- [x] Use backend-calculated integer-paise results for financial answers; do not ask OpenAI to generate figures from tool results
+- [x] Keep provider context to recent user-authored prompts and exclude previous assistant replies containing financial figures
+- [x] Add authenticated conversation list/read/delete APIs and reject cross-user access
+- [x] Build the mobile chat screen with conversation history, new/continue chat, suggestions, sending/thinking state, errors/retry, and the supplied Nemo image
+- [x] Add tests for calculations, persistence, invalid tool arguments, missing provider configuration, authentication, and cross-user isolation
+- [x] Update README and architecture documentation
+- [x] Run workspace typechecks, tests, lint, and builds
+- [ ] Verify live OpenAI/Atlas/Supabase behavior and native Android chat interactions with configured credentials/device
+
+### Chunk 9 implementation notes
+
+- `OPENAI_API_KEY` is optional and backend-only; `OPENAI_MODEL` optionally selects the provider model. Without a configured key, chat returns `AI_NOT_CONFIGURED` (503), and existing saved conversations remain accessible.
+- OpenAI only routes user questions to allowlisted, read-only tools or returns a constrained clarification. The backend validates tool arguments again and executes all financial queries with the verified MongoDB user ID.
+- The backend formats exact financial answers from recorded data and stores them with structured tool metadata. Tool output is not forwarded back to OpenAI for numeric response generation. Previous assistant responses are excluded from provider history; up to 12 recent user-authored messages provide context.
+- Purchase simulation reports only the scenario's effect on recorded monthly net cash flow and explicitly cannot establish affordability. Recurring transaction data is reported as unavailable because no recurrence model exists.
+- Chat messages stay in a separate collection from sessions to keep conversation histories unbounded without growing one document. Session/message APIs scope queries and deletion by `userId`.
+- The provided Nemo character image is used in the AI screen. No financial record writes are available through the AI tools.
+
+### Chunk 9 validation and limitations
+
+- `npm run typecheck` passed for mobile, backend, and shared workspaces.
+- `npm test` passed: 7 mobile tests and 26 backend tests, including the new AI API tests for calculation correctness, conversation history persistence, prompt-context privacy, invalid inputs, disabled AI, and cross-user isolation.
+- `npm run lint` passed.
+- `npm run build` passed for shared, backend, and Expo web export; the Nemo character asset and AI route were included in the exported bundle.
+- The Expo exporter warns that this environment runs unsupported Node.js 20.20.0 while the project requires Node.js 22.13+; the web export still completed.
+- No OpenAI key, Atlas URI, configured Supabase project, or Android device/emulator is available, so provider calls, live database persistence, and native chat interactions could not be exercised. No live database operation was run and no user data was changed.

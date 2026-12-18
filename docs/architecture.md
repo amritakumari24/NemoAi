@@ -3,7 +3,7 @@
 ## Workspace boundaries
 
 - `apps/mobile` contains the Expo Router client. It calls the backend over HTTP and never connects directly to MongoDB or OpenAI.
-- `services/backend` owns API validation, authentication, database access, and future AI integrations.
+- `services/backend` owns API validation, authentication, database access, and AI tool routing.
 - `packages/shared` contains runtime schemas and types shared with the mobile client.
 
 ## Persistence
@@ -52,11 +52,17 @@ Copy both environment templates. Set the Atlas URI in the backend `.env` and set
 
 `npm run db:indexes` creates model-declared indexes without removing existing indexes. `npm run db:seed:categories` requires `SEED_USER_ID` to identify an existing user and only inserts missing defaults. Neither script is run automatically.
 
-OpenAI keys and calls, when added, belong exclusively in the backend environment and services. Budget and savings-goal management workflows are implemented with owner-scoped MongoDB repositories and strict shared Zod contracts. Statement uploads, generated AI responses, and data-transfer behavior are not implemented.
+## Nemo AI
+
+The mobile app calls authenticated `POST /api/ai/chat`, `GET /api/ai/conversations`, `GET /api/ai/conversations/:id`, and `DELETE /api/ai/conversations/:id` routes. Chat sessions and messages are separate timestamped MongoDB documents. Every read, write, and delete is scoped by the verified user's MongoDB ObjectId; conversation IDs are validated as ObjectIds, and an inaccessible conversation returns 404.
+
+OpenAI is an optional backend-only tool router configured with `OPENAI_API_KEY` and optional `OPENAI_MODEL`. If the key is absent, chat returns a clear 503. OpenAI receives the current user question and up to 12 recent prior user-authored prompts for context; prior assistant messages containing financial figures are excluded. The model can select only declared read-only tools, and all tool arguments are revalidated by Zod. Tool results and financial records are not sent back to OpenAI for answer generation. The backend formats answers from owner-scoped database calculations using integer paise, and persists the answer plus structured tool metadata. If the provider returns no relevant tool, only a short, validated clarification question can be returned.
+
+Monthly income/expense and category totals use the existing dashboard aggregation, budgets use the same budget calculation service, and savings progress is derived from saved goals. Missing categories, budgets, goals, and recurring-transaction tracking are explicitly reported as unavailable instead of inferred. Purchase simulation subtracts a requested purchase from recorded monthly net cash flow, but cannot confirm affordability or imply an account balance; available balance and safe-to-spend remain unavailable. The mobile screen displays conversation history, new/continue chat, thinking, error/retry states, and the user-provided Nemo image. Statement uploads and statement-driven transaction creation are not implemented.
 
 ## Mobile design system
 
-The mobile app defines light and dark color tokens in `apps/mobile/src/theme` and exposes the active theme through a React context. Expo Router keeps the authenticated area behind the existing auth guard and provides Home, Transactions, Budgets, Nemo AI, and Profile screens. Reusable controls and states live in `apps/mobile/src/components/ui`; the Nemo mascot is drawn from native views and uses a small native-driver animation so it does not intercept interaction. Transactions provide real server-backed CRUD, search, filtering, and pagination. Home shows monthly actuals, category bars, overspend warnings, saved budget limits, savings-goal progress, and a deterministic transaction insight; it reloads when focused so successful transaction changes are reflected. The Budgets tab supports month selection, category budget CRUD, goal creation, and saved progress. Goal details support editing, adding contributions, milestone messages, and confirmed deletion. AI chat remains a placeholder.
+The mobile app defines light and dark color tokens in `apps/mobile/src/theme` and exposes the active theme through a React context. Expo Router keeps the authenticated area behind the existing auth guard and provides Home, Transactions, Budgets, Nemo AI, and Profile screens. Reusable controls and states live in `apps/mobile/src/components/ui`; the shared animated mascot remains view-based, while the AI chat uses the user-provided character image from mobile assets. Transactions provide server-backed CRUD, search, filtering, and pagination. Home shows monthly actuals, category bars, overspend warnings, saved budget limits, savings-goal progress, and a deterministic transaction insight; it reloads when focused so successful transaction changes are reflected. The Budgets tab supports month selection, category budget CRUD, goal creation, and saved progress. Goal details support editing, adding contributions, milestone messages, and confirmed deletion. AI chat loads prior conversations and supports starting and continuing owner-scoped sessions.
 
 ## Migration safety
 

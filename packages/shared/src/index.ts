@@ -578,6 +578,67 @@ export const dashboardSummaryResponseSchema = z
   .object({ summary: dashboardSummarySchema })
   .strict();
 
+export const aiChatRequestSchema = z
+  .object({
+    message: z.string().trim().min(1).max(2000),
+    conversationId: objectIdSchema.optional(),
+  })
+  .strict();
+
+export const aiToolNameSchema = z.enum([
+  'getMonthlyIncome',
+  'getMonthlyExpenses',
+  'getCategorySpending',
+  'getRemainingBudget',
+  'getSavingsProgress',
+  'getRecurringTransactions',
+  'simulatePurchase',
+  'getLargestExpenses',
+  'getBudgetOverview',
+]);
+
+export const aiChatMessageSchema = z
+  .object({
+    id: objectIdSchema,
+    role: z.enum(['user', 'assistant']),
+    content: z.string().min(1).max(16_000),
+    createdAt: transactionDateTimeSchema,
+    toolNames: z.array(aiToolNameSchema).optional(),
+  })
+  .strict();
+
+export const aiConversationSummarySchema = z
+  .object({
+    id: objectIdSchema,
+    title: z.string().min(1).max(120),
+    updatedAt: transactionDateTimeSchema,
+  })
+  .strict();
+
+export const aiConversationListResponseSchema = z
+  .object({
+    conversations: z.array(aiConversationSummarySchema),
+  })
+  .strict();
+
+export const aiConversationResponseSchema = z
+  .object({
+    id: objectIdSchema,
+    title: z.string().min(1).max(120),
+    updatedAt: transactionDateTimeSchema,
+    messages: z.array(aiChatMessageSchema),
+  })
+  .strict();
+
+export const aiChatResponseSchema = z
+  .object({
+    conversationId: objectIdSchema,
+    title: z.string().min(1).max(120),
+    userMessage: aiChatMessageSchema,
+    assistantMessage: aiChatMessageSchema,
+  })
+  .strict();
+
 export type DashboardMonth = z.infer<typeof dashboardMonthSchema>;
 export type DashboardSummary = z.infer<typeof dashboardSummarySchema>;
 export type BudgetCreate = z.infer<typeof budgetCreateSchema>;
@@ -605,3 +666,16 @@ export type DashboardBudgetProgress = z.infer<
 export type DashboardSavingsGoal = z.infer<typeof dashboardSavingsGoalSchema>;
 export type DashboardInsight = z.infer<typeof dashboardInsightSchema>;
 export type DashboardResponse = z.infer<typeof dashboardResponseSchema>;
+export type AiChatRequest = z.infer<typeof aiChatRequestSchema>;
+export type AiToolName = z.infer<typeof aiToolNameSchema>;
+export type AiChatMessage = z.infer<typeof aiChatMessageSchema>;
+export type AiConversationSummary = z.infer<
+  typeof aiConversationSummarySchema
+>;
+export type AiConversationListResponse = z.infer<
+  typeof aiConversationListResponseSchema
+>;
+export type AiConversationResponse = z.infer<
+  typeof aiConversationResponseSchema
+>;
+export type AiChatResponse = z.infer<typeof aiChatResponseSchema>;

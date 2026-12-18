@@ -10,6 +10,7 @@ import { createSupabaseAccessTokenVerifier } from './auth/supabase-token.js';
 import type { AppEnvironment } from './config/env.js';
 import { errorHandler, notFoundHandler } from './errors/error-handler.js';
 import { createAuthRouter } from './routes/auth.js';
+import { createAiRouter } from './routes/ai.js';
 import { createBudgetsRouter } from './routes/budgets.js';
 import { createCategoriesRouter } from './routes/categories.js';
 import { createDashboardRouter } from './routes/dashboard.js';
@@ -56,6 +57,15 @@ import {
   mongoProfileRepository,
   type ProfileRepository,
 } from './profile/profile-repository.js';
+import {
+  createAiService,
+  type AiService,
+} from './ai/ai-service.js';
+import { mongoAiRepository, type AiRepository } from './ai/ai-repository.js';
+import {
+  createOpenAiToolRouter,
+  type AiToolRouter,
+} from './ai/openai-tool-router.js';
 
 export interface AppAuthDependencies {
   verifySupabaseToken?: SupabaseTokenVerifier;
@@ -70,6 +80,9 @@ export interface AppAuthDependencies {
   budgetService?: BudgetService;
   goalRepository?: GoalRepository;
   goalService?: GoalService;
+  aiRepository?: AiRepository;
+  aiService?: AiService;
+  aiToolRouter?: AiToolRouter;
 }
 
 export function createApp(
@@ -106,6 +119,13 @@ export function createApp(
   const goalService =
     authDependencies.goalService ??
     createGoalService(authDependencies.goalRepository ?? mongoGoalRepository);
+  const aiService =
+    authDependencies.aiService ??
+    createAiService(
+    authDependencies.aiRepository ?? mongoAiRepository,
+    authDependencies.aiToolRouter ??
+      createOpenAiToolRouter(environment),
+    );
 
   app.disable('x-powered-by');
   app.use(cors({ origin: environment.CORS_ORIGIN }));
@@ -145,6 +165,7 @@ export function createApp(
     '/api/goals',
     createGoalsRouter(verifyToken, resolveProfile, goalService),
   );
+  app.use('/api/ai', createAiRouter(verifyToken, resolveProfile, aiService));
   app.use(notFoundHandler);
   app.use(errorHandler);
 
