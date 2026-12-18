@@ -1,7 +1,6 @@
 import { Schema, Types } from 'mongoose';
+import type { StatementStatus } from '@nemo/shared';
 import { getOrCreateModel } from './model-cache.js';
-
-export type StatementStatus = 'uploaded' | 'processing' | 'processed' | 'failed';
 
 export interface StatementFields {
   userId: Types.ObjectId;
@@ -11,6 +10,12 @@ export interface StatementFields {
   fileSizeBytes: number;
   status: StatementStatus;
   sha256?: string;
+  pageCount?: number;
+  ocrUsed?: boolean;
+  errorCode?: string;
+  errorMessage?: string;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 const statementSchema = new Schema<StatementFields>(
@@ -36,11 +41,7 @@ const statementSchema = new Schema<StatementFields>(
     mimeType: {
       type: String,
       required: true,
-      enum: [
-        'application/pdf',
-        'text/csv',
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      ],
+      enum: ['application/pdf'],
     },
     fileSizeBytes: {
       type: Number,
@@ -53,10 +54,14 @@ const statementSchema = new Schema<StatementFields>(
     },
     status: {
       type: String,
-      enum: ['uploaded', 'processing', 'processed', 'failed'],
+      enum: ['uploaded', 'processing', 'review_required', 'completed', 'failed'],
       default: 'uploaded',
     },
     sha256: { type: String, match: /^[\da-f]{64}$/i },
+    pageCount: { type: Number, min: 1, max: 50 },
+    ocrUsed: { type: Boolean, default: false },
+    errorCode: { type: String, trim: true, maxlength: 80 },
+    errorMessage: { type: String, trim: true, maxlength: 300 },
   },
   { timestamps: true, strict: 'throw' },
 );

@@ -639,6 +639,82 @@ export const aiChatResponseSchema = z
   })
   .strict();
 
+export const statementStatusSchema = z.enum([
+  'uploaded',
+  'processing',
+  'review_required',
+  'completed',
+  'failed',
+]);
+
+export const statementReviewStatusSchema = z.enum([
+  'pending',
+  'confirmed',
+  'rejected',
+  'imported',
+]);
+
+export const statementSummarySchema = z
+  .object({
+    id: objectIdSchema,
+    originalFileName: z.string().min(1).max(255),
+    mimeType: z.literal('application/pdf'),
+    fileSizeBytes: z.number().int().positive().safe(),
+    status: statementStatusSchema,
+    createdAt: transactionDateTimeSchema,
+    errorCode: z.string().min(1).max(80).optional(),
+    errorMessage: z.string().min(1).max(300).optional(),
+  })
+  .strict();
+
+export const statementExtractedTransactionSchema = z
+  .object({
+    id: objectIdSchema,
+    transactionDate: transactionDateTimeSchema,
+    amountPaise: positiveAmountPaiseSchema,
+    description: z.string().min(1).max(500),
+    kind: z.enum(['income', 'expense']),
+    categoryId: objectIdSchema.nullable(),
+    categoryName: z.string().min(1).max(50).nullable(),
+    suggestedCategoryId: objectIdSchema.nullable(),
+    suggestedCategoryName: z.string().min(1).max(50).nullable(),
+    status: statementReviewStatusSchema,
+    possibleDuplicate: z.boolean(),
+  })
+  .strict();
+
+export const statementListResponseSchema = z
+  .object({ statements: z.array(statementSummarySchema) })
+  .strict();
+
+export const statementDetailResponseSchema = z
+  .object({
+    statement: statementSummarySchema,
+    transactions: z.array(statementExtractedTransactionSchema),
+  })
+  .strict();
+
+export const statementReviewPatchSchema = z
+  .object({
+    transactionDate: transactionDateTimeSchema.optional(),
+    amountPaise: positiveAmountPaiseSchema.optional(),
+    description: z.string().trim().min(1).max(500).optional(),
+    kind: z.enum(['income', 'expense']).optional(),
+    categoryId: objectIdSchema.nullable().optional(),
+    status: z.enum(['pending', 'confirmed', 'rejected']).optional(),
+  })
+  .strict()
+  .refine((input) => Object.keys(input).length > 0, {
+    message: 'Provide at least one review field to update.',
+  });
+
+export const statementImportResponseSchema = z
+  .object({
+    statement: statementSummarySchema,
+    transactionsImported: z.number().int().nonnegative().safe(),
+  })
+  .strict();
+
 export type DashboardMonth = z.infer<typeof dashboardMonthSchema>;
 export type DashboardSummary = z.infer<typeof dashboardSummarySchema>;
 export type BudgetCreate = z.infer<typeof budgetCreateSchema>;
@@ -679,3 +755,23 @@ export type AiConversationResponse = z.infer<
   typeof aiConversationResponseSchema
 >;
 export type AiChatResponse = z.infer<typeof aiChatResponseSchema>;
+export type StatementStatus = z.infer<typeof statementStatusSchema>;
+export type StatementReviewStatus = z.infer<
+  typeof statementReviewStatusSchema
+>;
+export type StatementSummary = z.infer<typeof statementSummarySchema>;
+export type StatementExtractedTransaction = z.infer<
+  typeof statementExtractedTransactionSchema
+>;
+export type StatementListResponse = z.infer<
+  typeof statementListResponseSchema
+>;
+export type StatementDetailResponse = z.infer<
+  typeof statementDetailResponseSchema
+>;
+export type StatementReviewPatch = z.infer<
+  typeof statementReviewPatchSchema
+>;
+export type StatementImportResponse = z.infer<
+  typeof statementImportResponseSchema
+>;

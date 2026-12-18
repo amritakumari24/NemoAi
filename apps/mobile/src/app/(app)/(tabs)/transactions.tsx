@@ -6,6 +6,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { router } from 'expo-router';
 import type {
   CategoryResponse,
   TransactionCreate,
@@ -449,6 +450,13 @@ export default function TransactionsScreen() {
           <View style={styles.headerAction}>
             <PrimaryButton label="Add" onPress={openAddForm} />
           </View>
+        }
+      />
+
+      <SecondaryButton
+        label="Import bank statement PDF"
+        onPress={() =>
+          router.push('/(app)/statement-import' as import('expo-router').Href)
         }
       />
 

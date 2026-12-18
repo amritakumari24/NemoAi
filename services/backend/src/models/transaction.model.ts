@@ -11,6 +11,7 @@ export interface TransactionFields {
   transactionDate: Date;
   description: string;
   statementId?: Types.ObjectId;
+  statementTransactionId?: Types.ObjectId;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -41,12 +42,24 @@ const transactionSchema = new Schema<TransactionFields>(
     transactionDate: { type: Date, required: true },
     description: { type: String, trim: true, maxlength: 500, default: '' },
     statementId: { type: Schema.Types.ObjectId, ref: 'Statement' },
+    statementTransactionId: {
+      type: Schema.Types.ObjectId,
+      ref: 'StatementExtractedTransaction',
+      immutable: true,
+    },
   },
   { timestamps: true, strict: 'throw' },
 );
 
 transactionSchema.index({ userId: 1, transactionDate: -1 });
 transactionSchema.index({ userId: 1, categoryId: 1, transactionDate: -1 });
+transactionSchema.index(
+  { statementTransactionId: 1 },
+  {
+    unique: true,
+    sparse: true,
+  },
+);
 
 export const TransactionModel = getOrCreateModel<TransactionFields>(
   'Transaction',

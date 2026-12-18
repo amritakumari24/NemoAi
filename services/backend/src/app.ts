@@ -17,6 +17,7 @@ import { createDashboardRouter } from './routes/dashboard.js';
 import { createGoalsRouter } from './routes/goals.js';
 import { createProfileRouter } from './routes/profile.js';
 import { createTransactionsRouter } from './routes/transactions.js';
+import { createStatementsRouter } from './routes/statements.js';
 import {
   createBudgetService,
   type BudgetService,
@@ -66,6 +67,22 @@ import {
   createOpenAiToolRouter,
   type AiToolRouter,
 } from './ai/openai-tool-router.js';
+import {
+  createStatementService,
+  type StatementService,
+} from './statements/statement-service.js';
+import {
+  mongoStatementRepository,
+  type StatementRepository,
+} from './statements/statement-repository.js';
+import {
+  createDefaultStatementProcessor,
+  type StatementProcessor,
+} from './statements/statement-processor.js';
+import {
+  createSupabaseStatementStorage,
+  type StatementStorage,
+} from './statements/statement-storage.js';
 
 export interface AppAuthDependencies {
   verifySupabaseToken?: SupabaseTokenVerifier;
@@ -83,6 +100,10 @@ export interface AppAuthDependencies {
   aiRepository?: AiRepository;
   aiService?: AiService;
   aiToolRouter?: AiToolRouter;
+  statementRepository?: StatementRepository;
+  statementStorage?: StatementStorage | null;
+  statementProcessor?: StatementProcessor;
+  statementService?: StatementService;
 }
 
 export function createApp(
@@ -126,6 +147,14 @@ export function createApp(
     authDependencies.aiToolRouter ??
       createOpenAiToolRouter(environment),
     );
+  const statementService =
+    authDependencies.statementService ??
+    createStatementService(
+    authDependencies.statementRepository ?? mongoStatementRepository,
+    authDependencies.statementStorage ??
+      createSupabaseStatementStorage(environment),
+    authDependencies.statementProcessor ?? createDefaultStatementProcessor(),
+    );
 
   app.disable('x-powered-by');
   app.use(cors({ origin: environment.CORS_ORIGIN }));
@@ -166,6 +195,12 @@ export function createApp(
     createGoalsRouter(verifyToken, resolveProfile, goalService),
   );
   app.use('/api/ai', createAiRouter(verifyToken, resolveProfile, aiService));
+  app.use(
+    '/api/statements',
+    createStatementsRouter(verifyToken, resolveProfile, environment, {
+      service: statementService,
+    }),
+  );
   app.use(notFoundHandler);
   app.use(errorHandler);
 

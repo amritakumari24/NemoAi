@@ -1,6 +1,7 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import mongoose from 'mongoose';
 import { ZodError } from 'zod';
+import multer from 'multer';
 import { AppError } from './app-error.js';
 
 export const notFoundHandler: RequestHandler = (_request, _response, next) => {
@@ -19,6 +20,19 @@ export const errorHandler: ErrorRequestHandler = (
         code: error.code,
         message: error.message,
         ...(error.details ? { details: error.details } : {}),
+      },
+    });
+    return;
+  }
+
+  if (error instanceof multer.MulterError) {
+    const tooLarge = error.code === 'LIMIT_FILE_SIZE';
+    response.status(tooLarge ? 413 : 400).json({
+      error: {
+        code: tooLarge ? 'STATEMENT_FILE_TOO_LARGE' : 'STATEMENT_UPLOAD_INVALID',
+        message: tooLarge
+          ? 'PDF statements must be 10 MiB or smaller.'
+          : 'Choose one PDF statement file and try again.',
       },
     });
     return;

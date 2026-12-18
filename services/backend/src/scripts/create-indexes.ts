@@ -10,6 +10,7 @@ import {
   NotificationPreferenceModel,
   SavingsGoalModel,
   StatementModel,
+  StatementExtractedTransactionModel,
   TransactionModel,
   UserModel,
 } from '../models/index.js';
@@ -26,6 +27,7 @@ async function createDeclaredIndexes(): Promise<void> {
       BudgetModel.createIndexes(),
       SavingsGoalModel.createIndexes(),
       StatementModel.createIndexes(),
+      StatementExtractedTransactionModel.createIndexes(),
       ChatSessionModel.createIndexes(),
       ChatMessageModel.createIndexes(),
       NotificationPreferenceModel.createIndexes(),

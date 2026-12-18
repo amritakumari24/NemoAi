@@ -38,6 +38,7 @@ const environment: AppEnvironment = {
   MONGODB_URI: 'mongodb://127.0.0.1:27017/nemoai-test',
   SUPABASE_URL: 'https://nemo-test.supabase.co',
   SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
+  STATEMENT_STORAGE_BUCKET: 'bank-statements',
   CORS_ORIGIN: 'http://localhost:8081',
 };
 const identityA: VerifiedSupabaseIdentity = {

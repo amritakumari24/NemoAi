@@ -136,7 +136,7 @@ Required to complete: full name, age range, occupation, employment status, month
 
 ### Calculation policy and limitations
 
-- Current transaction management persists user-entered transactions directly; there is no pending/confirmation field or statement-import flow. All currently saved transaction entries are treated as recorded/confirmed. Any future import or review workflow must add and filter a real confirmation state.
+- At Chunk 7, transaction management persisted user-entered transactions directly and had no statement-import flow. Chunk 10 adds a separate statement-row review collection and imports only rows explicitly confirmed by the user; saved transactions remain confirmed records.
 - Monthly ranges are UTC start-inclusive/end-exclusive and use Decimal128 aggregation before converting totals to safe integer paise. Recent activity is the five latest saved transactions across all dates.
 - Budget progress is actual expense spending for the selected month compared with the saved budget limit for that month. Savings goal contributions were implemented in Chunk 8.
 - The user selected the policy to show safe-to-spend as unavailable until verified balance and planning data exist. No bank balance, opening balance, or dated upcoming obligations are available; onboarding estimates and manually recorded goal contributions are not treated as verified funds. The API returns `null` for available balance and safe-to-spend with an explanation.
@@ -221,3 +221,39 @@ Existing MongoDB user documents with the same email are not automatically attach
 - `npm run build` passed for shared, backend, and Expo web export; the Nemo character asset and AI route were included in the exported bundle.
 - The Expo exporter warns that this environment runs unsupported Node.js 20.20.0 while the project requires Node.js 22.13+; the web export still completed.
 - No OpenAI key, Atlas URI, configured Supabase project, or Android device/emulator is available, so provider calls, live database persistence, and native chat interactions could not be exercised. No live database operation was run and no user data was changed.
+
+## Chunk 10 — Bank Statement Processing
+
+- [x] Add shared strict statement/list/review/import contracts and owner-scoped Mongoose review-row records
+- [x] Upload PDFs to a private Supabase Storage bucket using a backend-only service-role key and generated per-user object keys
+- [x] Validate PDF extension, MIME type, magic bytes, and 10 MiB size limit
+- [x] Extract text with Poppler, detect scanned pages, and use local bundled English Tesseract OCR when needed
+- [x] Add a modular generic parser with explicit unsupported-layout and unreadable-row errors and extraction limits
+- [x] Add authenticated, owner-scoped upload, listing, detail, row-review, and import endpoints
+- [x] Correct and confirm/reject extracted rows before a separate confirmed-only transaction import; refuse import while any row remains pending
+- [x] Flag likely duplicates without silently discarding them and make imports retry-safe
+- [x] Add Expo Document Picker, selected-file preview, upload progress, processing status, editable row review, and explicit import UI
+- [x] Add a Transactions entry point for statement import
+- [x] Update README setup/security limitations and architecture docs
+- [x] Run workspace TypeScript checks, tests, lint, and builds
+- [ ] Verify a live private Supabase bucket upload, Atlas persistence, and Android picker/review flow with configured services/device
+
+### Chunk 10 implementation notes
+
+- Statement documents retain metadata and a private storage object key only; PDF bytes are never returned by the API, and no public/signed URL is generated. The adapter verifies the configured bucket is private before upload.
+- Configure backend-only `SUPABASE_SERVICE_ROLE_KEY` and a pre-created private `STATEMENT_STORAGE_BUCKET` (default `bank-statements`). Statement upload is unavailable with a clear 503 until configured.
+- The backend runtime requires Poppler utilities (`pdfinfo`, `pdftotext`, and `pdftoppm`). OCR uses local Tesseract.js plus bundled English language data; statement content is not sent to OpenAI or another hosted OCR service.
+- Processing limits are 10 MiB per PDF, 50 pages, 20 scanned pages for OCR, 2,000 extracted rows, an 8 MiB command output cap, and a 30-second per-command timeout.
+- The generic parser supports explicit table headers for date, description/narration, debit/withdrawal, and credit/deposit. It deliberately fails on unsupported layouts or unreadable/ambiguous rows rather than guessing or importing partial extraction results.
+- Every extracted row is reviewed separately; the API refuses import while any row is pending. Only explicitly confirmed rows create transactions. Duplicate warnings require user review but do not prevent intentional imports.
+- Imports use an extracted-row source reference and retry lookup to prevent duplicate transaction creation if a response is retried. Rejected rows are never imported.
+- Focused backend tests cover parser amounts/date parsing, upload validation, storage/review/import flow, pending-review enforcement, owner isolation, spoofed owner fields, duplicate warnings, and processing failures.
+- No live Supabase credentials/private bucket, Atlas URI, or Android emulator/device were available. Cloud storage/database persistence, real PDF/OCR variants, and native picker/preview behavior remain unverified; no live data or destructive database operation was used.
+
+### Chunk 10 validation
+
+- `npm run typecheck` passed for mobile, backend, and shared workspaces.
+- `npm test` passed: 7 mobile tests and 29 backend tests, including statement parser/API ownership, pending-review enforcement, confirmed-only import, duplicate warning, invalid PDF, and failure handling.
+- `npm run lint` passed.
+- `npm run build` passed for shared, backend, and Expo web export; the statement import route was included.
+- Expo warns that the installed Node.js 20.20.0 is below the project's supported Node.js 22.13+ requirement. The web build completed, but supported Expo development and native Android verification should use Node.js 22.13 or newer.

@@ -21,6 +21,14 @@ import {
   savingsGoalListResponseSchema,
   savingsGoalPatchSchema,
   savingsGoalResponseSchema,
+  statementDetailResponseSchema,
+  statementImportResponseSchema,
+  statementListResponseSchema,
+  statementReviewPatchSchema,
+  type StatementDetailResponse,
+  type StatementImportResponse,
+  type StatementListResponse,
+  type StatementReviewPatch,
   categoryListResponseSchema,
   transactionCreateSchema,
   transactionListResponseSchema,
@@ -439,6 +447,114 @@ export async function deleteAiConversation(
     `/ai/conversations/${encodeURIComponent(id)}`,
     'DELETE',
   );
+}
+
+export async function uploadStatement(
+  accessToken: string,
+  file: Blob,
+  fileName: string,
+  onProgress: (progress: number) => void,
+): Promise<StatementDetailResponse> {
+  const form = new FormData();
+  form.append('file', file, fileName);
+
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('POST', `${API_BASE_URL}/statements`);
+    request.setRequestHeader('authorization', `Bearer ${accessToken}`);
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+    request.onerror = () => reject(new Error('Could not reach the backend.'));
+    request.onload = () => {
+      let result: unknown;
+      try {
+        result = JSON.parse(request.responseText);
+      } catch {
+        reject(
+          new ApiRequestError(
+            `The API returned HTTP ${request.status}.`,
+            request.status,
+          ),
+        );
+        return;
+      }
+
+      if (request.status < 200 || request.status >= 300) {
+        const parsedError = apiErrorSchema.safeParse(result);
+        reject(
+          new ApiRequestError(
+            parsedError.success
+              ? parsedError.data.error.message
+              : `The API returned HTTP ${request.status}.`,
+            request.status,
+            parsedError.success ? parsedError.data.error.code : undefined,
+          ),
+        );
+        return;
+      }
+
+      try {
+        resolve(statementDetailResponseSchema.parse(result));
+      } catch (error) {
+        reject(error);
+      }
+    };
+    request.send(form);
+  });
+}
+
+export async function fetchStatements(
+  accessToken: string,
+): Promise<StatementListResponse> {
+  const result = await authenticatedApiRequest(
+    accessToken,
+    '/statements',
+    'GET',
+  );
+  return statementListResponseSchema.parse(result);
+}
+
+export async function fetchStatement(
+  accessToken: string,
+  id: string,
+): Promise<StatementDetailResponse> {
+  const result = await authenticatedApiRequest(
+    accessToken,
+    `/statements/${encodeURIComponent(id)}`,
+    'GET',
+  );
+  return statementDetailResponseSchema.parse(result);
+}
+
+export async function reviewStatementTransaction(
+  accessToken: string,
+  statementId: string,
+  transactionId: string,
+  input: StatementReviewPatch,
+): Promise<StatementDetailResponse> {
+  const validatedInput = statementReviewPatchSchema.parse(input);
+  const result = await authenticatedApiRequest(
+    accessToken,
+    `/statements/${encodeURIComponent(statementId)}/transactions/${encodeURIComponent(transactionId)}`,
+    'PATCH',
+    validatedInput,
+  );
+  return statementDetailResponseSchema.parse(result);
+}
+
+export async function importStatement(
+  accessToken: string,
+  statementId: string,
+): Promise<StatementImportResponse> {
+  const result = await authenticatedApiRequest(
+    accessToken,
+    `/statements/${encodeURIComponent(statementId)}/import`,
+    'POST',
+  );
+  return statementImportResponseSchema.parse(result);
 }
 
 export function apiErrorMessage(error: unknown): string {
