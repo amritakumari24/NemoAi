@@ -5,21 +5,28 @@ import {
 } from '@nemo/shared';
 import type {
   AuthenticatedProfileResolver,
-  SupabaseTokenVerifier,
+  AccessTokenVerifier,
 } from '../auth/types.js';
 import {
   authenticatedUser,
   requireAuthentication,
 } from '../middleware/authenticate.js';
 import type { TransactionService } from '../transactions/transaction-service.js';
+import type { RecurringTransactionService } from '../transactions/recurring-transaction-service.js';
 
 export function createTransactionsRouter(
-  verifyToken: SupabaseTokenVerifier,
+  verifyToken: AccessTokenVerifier,
   resolveProfile: AuthenticatedProfileResolver,
   transactionService: TransactionService,
+  recurringTransactionService: RecurringTransactionService,
 ): Router {
   const router = Router();
   router.use(requireAuthentication(verifyToken, resolveProfile));
+
+  router.get('/recurring', async (request, response) => {
+    const user = authenticatedUser(request);
+    response.json(await recurringTransactionService.list(user.userId));
+  });
 
   router.get('/', async (request, response) => {
     const user = authenticatedUser(request);

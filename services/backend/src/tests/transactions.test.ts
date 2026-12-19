@@ -6,7 +6,7 @@ import { Types } from 'mongoose';
 import { createApp } from '../app.js';
 import type {
   AuthenticatedUser,
-  VerifiedSupabaseIdentity,
+  VerifiedIdentity,
 } from '../auth/types.js';
 import type { AppEnvironment } from '../config/env.js';
 import { defaultCategories } from '../categories/default-categories.js';
@@ -23,13 +23,13 @@ const environment: AppEnvironment = {
   NODE_ENV: 'test',
   PORT: 4000,
   MONGODB_URI: 'mongodb://127.0.0.1:27017/nemoai-test',
-  SUPABASE_URL: 'https://nemo-test.supabase.co',
-  SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
-  STATEMENT_STORAGE_BUCKET: 'bank-statements',
+  AUTH_JWT_SECRET: 'test-secret-with-at-least-thirty-two-characters',
+  SMTP_PORT: 587,
+  PASSWORD_RESET_URL: 'nemoai://reset-password',
   CORS_ORIGIN: 'http://localhost:8081',
 };
 
-const identities: Record<string, VerifiedSupabaseIdentity> = {
+const identities: Record<string, VerifiedIdentity> = {
   tokenA: {
     id: '98be0f66-f20e-4e16-a4cf-019e66e91fda',
     email: 'person-a@example.com',
@@ -51,7 +51,6 @@ const profiles = new Map<string, AuthenticatedUser>(
           ? '0123456789abcdef01234567'
           : 'fedcba987654321001234567',
       ),
-      supabaseUserId: identity.id,
       email: identity.email ?? `person-${index}@example.com`,
       displayName: `Person ${index + 1}`,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -156,6 +155,26 @@ class MemoryTransactionRepository implements TransactionRepository {
     };
   }
 
+  async listTransactionHistory(
+    userId: Types.ObjectId,
+    from: Date,
+    until: Date,
+    limit: number,
+  ): Promise<TransactionDocument[]> {
+    return this.transactions
+      .filter(
+        (transaction) =>
+          transaction.userId.equals(userId) &&
+          transaction.transactionDate >= from &&
+          transaction.transactionDate < until,
+      )
+      .sort(
+        (left, right) =>
+          right.transactionDate.getTime() - left.transactionDate.getTime(),
+      )
+      .slice(0, limit);
+  }
+
   async findTransaction(
     userId: Types.ObjectId,
     transactionId: Types.ObjectId,
@@ -207,7 +226,7 @@ class MemoryTransactionRepository implements TransactionRepository {
 
 async function startTransactionServer() {
   const server = createApp(environment, {
-    verifySupabaseToken: async (token) => {
+    verifyAccessToken: async (token) => {
       const identity = identities[token];
       if (!identity) {
         throw new Error('Invalid test token.');
@@ -373,6 +392,68 @@ test('transactions support scoped CRUD, category ownership, and filters', async 
       headers: headersA,
     });
     assert.equal((await afterDelete.json()).total, 0);
+  } finally {
+    await server.close();
+  }
+});
+
+test('recurring expense suggestions use bounded owner history and evidence only', async () => {
+  const server = await startTransactionServer();
+  const headers = {
+    authorization: 'Bearer tokenA',
+    'content-type': 'application/json',
+  };
+  try {
+    const unauthenticated = await fetch(
+      `${server.baseUrl}/api/transactions/recurring`,
+    );
+    assert.equal(unauthenticated.status, 401);
+
+    const categoryResponse = await fetch(
+      `${server.baseUrl}/api/categories?kind=expense`,
+      { headers },
+    );
+    const categories = await categoryResponse.json();
+    const subscriptions = categories.categories.find(
+      (category: { name: string }) => category.name === 'Subscriptions',
+    );
+    assert.ok(subscriptions);
+
+    for (const daysAgo of [84, 56, 28]) {
+      const date = new Date();
+      date.setUTCDate(date.getUTCDate() - daysAgo);
+      date.setUTCHours(12, 0, 0, 0);
+      const created = await fetch(`${server.baseUrl}/api/transactions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          categoryId: subscriptions.id,
+          kind: 'expense',
+          amountPaise: 12000,
+          transactionDate: date.toISOString(),
+          description: 'Video service',
+        }),
+      });
+      assert.equal(created.status, 201);
+    }
+
+    const suggestionsResponse = await fetch(
+      `${server.baseUrl}/api/transactions/recurring`,
+      { headers },
+    );
+    assert.equal(suggestionsResponse.status, 200);
+    const suggestions = await suggestionsResponse.json();
+    assert.equal(suggestions.candidates.length, 1);
+    assert.equal(suggestions.candidates[0].frequency, 'monthly');
+    assert.equal(suggestions.candidates[0].occurrenceCount, 3);
+    assert.match(suggestions.disclaimer, /not confirmed subscriptions/);
+
+    const otherOwnerResponse = await fetch(
+      `${server.baseUrl}/api/transactions/recurring`,
+      { headers: { authorization: 'Bearer tokenB' } },
+    );
+    const otherOwner = await otherOwnerResponse.json();
+    assert.deepEqual(otherOwner.candidates, []);
   } finally {
     await server.close();
   }

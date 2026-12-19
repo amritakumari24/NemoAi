@@ -23,7 +23,6 @@ export interface OnboardingFields {
 export interface UserFields {
   email: string;
   displayName: string;
-  supabaseUserId?: string;
   passwordHash?: string;
   onboarding?: OnboardingFields;
   createdAt?: Date;
@@ -122,10 +121,6 @@ const userSchema = new Schema<UserFields>(
       minlength: 1,
       maxlength: 80,
     },
-    supabaseUserId: {
-      type: String,
-      immutable: true,
-    },
     passwordHash: {
       type: String,
       select: false,
@@ -136,6 +131,5 @@ const userSchema = new Schema<UserFields>(
 );
 
 userSchema.index({ email: 1 }, { unique: true });
-userSchema.index({ supabaseUserId: 1 }, { unique: true, sparse: true });
 
 export const UserModel = getOrCreateModel<UserFields>('User', userSchema);

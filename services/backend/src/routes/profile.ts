@@ -5,7 +5,7 @@ import {
 } from '@nemo/shared';
 import type {
   AuthenticatedProfileResolver,
-  SupabaseTokenVerifier,
+  AccessTokenVerifier,
 } from '../auth/types.js';
 import {
   authenticatedUser,
@@ -14,7 +14,7 @@ import {
 import type { ProfileService } from '../profile/profile-service.js';
 
 export function createProfileRouter(
-  verifyToken: SupabaseTokenVerifier,
+  verifyToken: AccessTokenVerifier,
   resolveProfile: AuthenticatedProfileResolver,
   profileService: ProfileService,
 ): Router {

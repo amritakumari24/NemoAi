@@ -2,14 +2,22 @@ import { Types, type HydratedDocument } from 'mongoose';
 import { ChatMessageModel, type ChatMessageFields } from '../models/chat-message.model.js';
 import { ChatSessionModel, type ChatSessionFields } from '../models/chat-session.model.js';
 import { CategoryModel } from '../models/category.model.js';
+import { TransactionModel } from '../models/transaction.model.js';
 import type { DashboardCategoryRecord, DashboardRepository } from '../dashboard/dashboard-repository.js';
 import { mongoDashboardRepository } from '../dashboard/dashboard-repository.js';
+import type { RecurringTransactionRecord } from '../transactions/recurring-transaction-service.js';
 
 export type ChatSessionDocument = HydratedDocument<ChatSessionFields>;
 export type ChatMessageDocument = HydratedDocument<ChatMessageFields>;
 
 export interface AiRepository extends DashboardRepository {
   listExpenseCategories(userId: Types.ObjectId): Promise<DashboardCategoryRecord[]>;
+  listTransactionHistory(
+    userId: Types.ObjectId,
+    from: Date,
+    until: Date,
+    limit: number,
+  ): Promise<RecurringTransactionRecord[]>;
   listConversations(userId: Types.ObjectId): Promise<ChatSessionDocument[]>;
   findConversation(
     userId: Types.ObjectId,
@@ -55,6 +63,31 @@ export const mongoAiRepository: AiRepository = {
       name: category.name,
       kind: category.kind,
       ...(category.color ? { color: category.color } : {}),
+    }));
+  },
+
+  async listTransactionHistory(userId, from, until, limit) {
+    const transactions = await TransactionModel.find({
+      userId,
+      transactionDate: { $gte: from, $lt: until },
+      kind: 'expense',
+    })
+      .select({
+        categoryId: 1,
+        kind: 1,
+        amountPaise: 1,
+        transactionDate: 1,
+        description: 1,
+      })
+      .sort({ transactionDate: -1, _id: -1 })
+      .limit(limit)
+      .exec();
+    return transactions.map((transaction) => ({
+      categoryId: transaction.categoryId.toString(),
+      kind: transaction.kind,
+      amountPaise: transaction.amountPaise,
+      transactionDate: transaction.transactionDate,
+      description: transaction.description,
     }));
   },
 

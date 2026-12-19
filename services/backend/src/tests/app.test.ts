@@ -15,9 +15,9 @@ const environment: AppEnvironment = {
   NODE_ENV: 'test',
   PORT: 4000,
   MONGODB_URI: 'mongodb://127.0.0.1:27017/nemoai-test',
-  SUPABASE_URL: 'https://nemo-test.supabase.co',
-  SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
-  STATEMENT_STORAGE_BUCKET: 'bank-statements',
+  AUTH_JWT_SECRET: 'test-secret-with-at-least-thirty-two-characters',
+  SMTP_PORT: 587,
+  PASSWORD_RESET_URL: 'nemoai://reset-password',
   CORS_ORIGIN: 'http://localhost:8081',
 };
 
@@ -29,7 +29,6 @@ const identity = {
 
 const authenticatedProfile = {
   userId: new Types.ObjectId('0123456789abcdef01234567'),
-  supabaseUserId: identity.id,
   email: identity.email,
   displayName: 'Test User',
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -40,7 +39,6 @@ async function startProfileTestServer() {
     _id: authenticatedProfile.userId,
     email: authenticatedProfile.email,
     displayName: authenticatedProfile.displayName,
-    supabaseUserId: authenticatedProfile.supabaseUserId,
   });
   const repository: ProfileRepository = {
     findById: async (userId) =>
@@ -48,7 +46,7 @@ async function startProfileTestServer() {
     save: async (profile) => profile,
   };
   const server = createApp(environment, {
-    verifySupabaseToken: async (token) => {
+    verifyAccessToken: async (token) => {
       if (token !== 'valid-supabase-token') {
         throw new AppError(401, 'INVALID_TOKEN', 'The access token is invalid.');
       }
@@ -71,7 +69,7 @@ async function startProfileTestServer() {
 
 test('health remains public and /me returns the profile mapped from the verified token', async () => {
   const server = createApp(environment, {
-    verifySupabaseToken: async (token) => {
+    verifyAccessToken: async (token) => {
       if (token !== 'valid-supabase-token') {
         throw new AppError(401, 'INVALID_TOKEN', 'The access token is invalid.');
       }

@@ -103,7 +103,12 @@ export const errorHandler: ErrorRequestHandler = (
     return;
   }
 
-  console.error('Unhandled API error:', error);
+  // Error messages can contain database hosts, query values, or provider metadata.
+  // Keep production logs useful without writing request or credential details.
+  console.error(
+    'Unhandled API error',
+    error instanceof Error ? error.name : typeof error,
+  );
   response.status(500).json({
     error: {
       code: 'INTERNAL_SERVER_ERROR',

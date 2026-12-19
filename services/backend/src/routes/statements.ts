@@ -2,7 +2,7 @@ import multer from 'multer';
 import { Router } from 'express';
 import type {
   AuthenticatedProfileResolver,
-  SupabaseTokenVerifier,
+  AccessTokenVerifier,
 } from '../auth/types.js';
 import {
   authenticatedUser,
@@ -23,10 +23,9 @@ import {
   type StatementRepository,
 } from '../statements/statement-repository.js';
 import {
-  createSupabaseStatementStorage,
+  createMongoStatementStorage,
   type StatementStorage,
 } from '../statements/statement-storage.js';
-import type { AppEnvironment } from '../config/env.js';
 
 const statementFileUpload = multer({
   storage: multer.memoryStorage(),
@@ -62,9 +61,8 @@ export interface StatementRouteDependencies {
 }
 
 export function createStatementsRouter(
-  verifyToken: SupabaseTokenVerifier,
+  verifyToken: AccessTokenVerifier,
   resolveProfile: AuthenticatedProfileResolver,
-  environment: AppEnvironment,
   dependencies: StatementRouteDependencies = {},
 ): Router {
   const router = Router();
@@ -72,8 +70,9 @@ export function createStatementsRouter(
     dependencies.service ??
     createStatementService(
       dependencies.repository ?? mongoStatementRepository,
-      dependencies.storage ??
-        createSupabaseStatementStorage(environment),
+      dependencies.storage === undefined
+        ? createMongoStatementStorage()
+        : dependencies.storage,
       dependencies.processor ?? createDefaultStatementProcessor(),
     );
 

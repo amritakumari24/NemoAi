@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Link } from 'expo-router';
+import { Link, router, useLocalSearchParams } from 'expo-router';
 import { Pressable, Text } from 'react-native';
-import { passwordResetRequestSchema } from '@nemo/shared';
+import { passwordResetConfirmSchema, passwordResetRequestSchema } from '@nemo/shared';
 import {
   AuthButton,
   AuthInput,
@@ -13,9 +13,12 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../theme/ThemeContext';
 
 export default function ForgotPasswordScreen() {
-  const { requestPasswordReset } = useAuth();
+  const { confirmPasswordReset, requestPasswordReset } = useAuth();
+  const params = useLocalSearchParams<{ token?: string }>();
+  const token = typeof params.token === 'string' ? params.token : '';
   const { colors } = useTheme();
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -23,6 +26,24 @@ export default function ForgotPasswordScreen() {
   const submit = async () => {
     setErrorMessage(null);
     setSuccessMessage(null);
+    if (token) {
+      const reset = passwordResetConfirmSchema.safeParse({ token, password });
+      if (!reset.success) {
+        setErrorMessage(reset.error.issues[0]?.message ?? 'Enter a valid password.');
+        return;
+      }
+      setIsSubmitting(true);
+      try {
+        await confirmPasswordReset(reset.data.token, reset.data.password);
+        router.replace('/(auth)/login');
+      } catch (error) {
+        setErrorMessage(authErrorMessage(error));
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
     const result = passwordResetRequestSchema.safeParse({ email });
     if (!result.success) {
       setErrorMessage(result.error.issues[0]?.message ?? 'Enter a valid email.');
@@ -44,15 +65,23 @@ export default function ForgotPasswordScreen() {
 
   return (
     <AuthScreen
-      description="We’ll send password reset instructions if this email is registered."
-      eyebrow="ACCOUNT RECOVERY"
-      title="Let’s get you back in."
+      description={token ? 'Choose a new password for your Nemo account.' : 'We’ll email a one-time reset link if this address belongs to an account.'}
+      eyebrow={token ? 'NEW PASSWORD' : 'ACCOUNT RECOVERY'}
+      title={token ? 'Set a new password.' : 'Let’s get you back in.'}
     >
       {errorMessage ? <AuthNotice>{errorMessage}</AuthNotice> : null}
       {successMessage ? (
         <AuthNotice tone="success">{successMessage}</AuthNotice>
       ) : null}
-      <AuthInput
+      {token ? <AuthInput
+        autoComplete="new-password"
+        label="New password"
+        onChangeText={setPassword}
+        placeholder="At least 12 characters"
+        secureTextEntry
+        textContentType="newPassword"
+        value={password}
+      /> : <AuthInput
         autoComplete="email"
         keyboardType="email-address"
         label="Email"
@@ -60,9 +89,9 @@ export default function ForgotPasswordScreen() {
         placeholder="you@example.com"
         textContentType="emailAddress"
         value={email}
-      />
+      />}
       <AuthButton
-        label="Send reset instructions"
+        label={token ? 'Change password' : 'Send reset link'}
         loading={isSubmitting}
         onPress={() => void submit()}
       />

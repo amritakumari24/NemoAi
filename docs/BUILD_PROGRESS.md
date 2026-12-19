@@ -209,7 +209,7 @@ Existing MongoDB user documents with the same email are not automatically attach
 - `OPENAI_API_KEY` is optional and backend-only; `OPENAI_MODEL` optionally selects the provider model. Without a configured key, chat returns `AI_NOT_CONFIGURED` (503), and existing saved conversations remain accessible.
 - OpenAI only routes user questions to allowlisted, read-only tools or returns a constrained clarification. The backend validates tool arguments again and executes all financial queries with the verified MongoDB user ID.
 - The backend formats exact financial answers from recorded data and stores them with structured tool metadata. Tool output is not forwarded back to OpenAI for numeric response generation. Previous assistant responses are excluded from provider history; up to 12 recent user-authored messages provide context.
-- Purchase simulation reports only the scenario's effect on recorded monthly net cash flow and explicitly cannot establish affordability. Recurring transaction data is reported as unavailable because no recurrence model exists.
+- At the end of Chunk 9, purchase simulation reported only the scenario's effect on recorded monthly net cash flow and recurring transaction data was unavailable. Chunk 11 extends these capabilities with a separately labeled scenario API and evidence-based recurrence detection.
 - Chat messages stay in a separate collection from sessions to keep conversation histories unbounded without growing one document. Session/message APIs scope queries and deletion by `userId`.
 - The provided Nemo character image is used in the AI screen. No financial record writes are available through the AI tools.
 
@@ -257,3 +257,48 @@ Existing MongoDB user documents with the same email are not automatically attach
 - `npm run lint` passed.
 - `npm run build` passed for shared, backend, and Expo web export; the statement import route was included.
 - Expo warns that the installed Node.js 20.20.0 is below the project's supported Node.js 22.13+ requirement. The web build completed, but supported Expo development and native Android verification should use Node.js 22.13 or newer.
+
+## Chunk 11 — Advanced Features
+
+- [x] Add opt-in device speech recognition for AI prompts and transaction-entry drafts; require explicit send/save
+- [x] Add strict voice transaction-intent and amount parsing with integer-paise conversion and focused tests
+- [x] Add an authenticated purchase simulator using recorded cash flow, optional user-entered funds estimates, budget progress, and hypothetical goal impact without mutating records
+- [x] Add a bounded, owner-scoped recurring-expense detector and expose it in the API, mobile screen, and Nemo AI tools
+- [x] Add owner-scoped notification preference APIs and device-local budget/savings reminders and monthly summaries
+- [x] Add opt-in local budget-crossing alerts after current-month transaction saves and confirmed statement imports
+- [x] Add contextual haptics and Nemo interaction states without blocking actions
+- [x] Update README and architecture documentation with calculations, evidence thresholds, privacy, and notification limitations
+- [x] Add backend and mobile tests for new calculations, ownership, validation, and voice parsing
+- [x] Run workspace typechecks, tests, lint, and builds
+- [ ] Verify native Android speech permissions, notifications, haptics, and Expo routes on a device/emulator
+- [ ] Verify live Supabase, MongoDB Atlas, and OpenAI integrations with configured services
+
+### Chunk 11 implementation notes
+
+- Voice dictation uses the device speech-recognition service and does not persist audio in Nemo. Recognized speech is only used to prefill a prompt or editable transaction draft; it does not automatically send a prompt or create a transaction. The device/provider may process speech subject to its own policy.
+- Purchase simulation uses safe integer paise and backend calculations. It changes no saved records, cannot establish affordability, and never represents recorded net cash flow or a user-entered estimate as a verified bank balance.
+- Recurrence detection is limited to up to 2,000 owner-scoped transactions in 365 days. It requires at least three expense occurrences, a consistent weekly/monthly cadence, and amounts within 10%; outputs are possibilities rather than subscription or future-charge claims. Nemo AI calls the same detector.
+- Notification preferences are stored per authenticated user. Local notification delivery is opt-in and device-only; remote push/email are not implemented. Budget/savings reminders are weekly, a previous-month summary is scheduled when the app is opened after month change, and budget crossing is checked after current-month transaction edits/additions and confirmed statement imports. Scheduled Nemo reminders are cleared on opt-out and logout. Permission/service failures are surfaced separately from already-persisted financial writes.
+- No live cloud credentials, OpenAI key, or Android device/emulator are available. These external service and native-runtime behaviors remain unverified; no live data was changed.
+
+### Chunk 11 validation
+
+- `npm run typecheck` passed for mobile, backend, and shared workspaces.
+- `npm test` passed: 10 mobile tests and 35 backend tests, including voice parsing, purchase simulation, recurrence evidence and owner scoping, notification preference ownership, and AI tool behavior.
+- `npm run lint` passed.
+- `npm run build` passed for shared, backend, and Expo web export; the export included the purchase simulator, recurring transactions, notification settings, and statement-import routes.
+- Expo warns that the installed Node.js 20.20.0 is below the project's supported Node.js 22.13+ requirement. The build completed; use Node.js 22.13 or newer for supported Expo development.
+- Native Android permissions/interactions and live Supabase, MongoDB Atlas, and OpenAI integrations remain unverified because no device/emulator or service credentials are configured.
+
+## Full application audit — 2026-12-18
+
+- Confirmed the backend uses Mongoose models and MongoDB connection/repositories for durable application records. No Prisma or PostgreSQL package/configuration was found. Supabase remains limited to Auth token verification and private statement-file storage; README now documents this boundary and states MongoDB Atlas is the only database.
+- Reviewed the workspace scripts, environment validation, Express route wiring, mobile route tree, and feature modules for authentication, transactions, dashboard, budgets, goals, AI, statement imports, simulation, recurrence insights, and local notifications. Existing data remains untouched; no schema migration, index drop, or database connection/write was run.
+- `npm run typecheck`: passed for mobile, backend, and shared packages.
+- `npm test`: passed, 10 mobile tests and 35 backend tests.
+- `npm run lint`: passed.
+- `npm run build`: passed for shared package, backend, and Expo web export.
+- `npm exec --workspace @nemo/mobile -- expo export --platform android`: passed and produced the Android Hermes bundle.
+- Native APK/AAB build, live Atlas/Auth/OpenAI integration, and physical-device flows remain unverified. This machine has Node 20.20.0 while the repo requires Node 22.13+, and Android SDK build tools/Gradle are not configured. The Android-targeted export validates bundling but does not replace a native build.
+- Under Node 18.19.1, backend test files fail during MongoDB driver module loading because the runtime lacks `ArrayBuffer.prototype.resizable`; using the installed Node 20.20.0 makes the entire suite pass. Use the required Node 22.13+ runtime for supported local development and release builds.
+- No code defect was exposed by the current static checks or tests. The README and this progress record were updated to make the database boundary and actual validation coverage explicit. Pre-existing uncommitted code changes in the worktree were preserved.

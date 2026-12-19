@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -32,7 +32,12 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useProfile } from '../../../contexts/ProfileContext';
 import { useTheme } from '../../../theme/ThemeContext';
 import { radii, spacing } from '../../../theme/tokens';
-import { apiErrorMessage, fetchDashboard } from '../../../services/api';
+import {
+  apiErrorMessage,
+  fetchDashboard,
+  fetchDashboardSummary,
+  fetchNotificationPreferences,
+} from '../../../services/api';
 import {
   currentCalendarMonth,
   formatCalendarMonth,
@@ -46,6 +51,10 @@ import {
   displayCalendarDate,
   transactionIsoToLocalDate,
 } from '../../../utils/calendar-date';
+import {
+  notifyPreviousMonthSummary,
+  shouldSendPreviousMonthSummary,
+} from '../../../services/local-notifications';
 
 type ConnectionStatus = 'checking' | 'connected' | 'disconnected';
 
@@ -100,6 +109,7 @@ export default function HomeScreen() {
   const [connectionStatus, setConnectionStatus] =
     useState<ConnectionStatus>('checking');
   const [connectionMessage, setConnectionMessage] = useState('Checking backend…');
+  const monthlySummaryChecks = useRef(new Set<string>());
 
   const checkConnection = useCallback(async () => {
     setConnectionStatus('checking');
@@ -169,6 +179,45 @@ export default function HomeScreen() {
         active = false;
       };
     }, [accessToken, dashboardKey, month]),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!accessToken || !userId) {
+        return;
+      }
+      const currentMonthValue = currentCalendarMonth();
+      const checkKey = `${userId}:${currentMonthValue}`;
+      if (monthlySummaryChecks.current.has(checkKey)) {
+        return;
+      }
+      monthlySummaryChecks.current.add(checkKey);
+      let active = true;
+      void (async () => {
+        const preferences = await fetchNotificationPreferences(accessToken);
+        if (
+          !preferences.localNotificationsEnabled ||
+          !preferences.monthlySummary ||
+          !(await shouldSendPreviousMonthSummary(userId, currentMonthValue))
+        ) {
+          return;
+        }
+        const previousMonth = shiftCalendarMonth(currentMonthValue, -1);
+        const summary = await fetchDashboardSummary(accessToken, previousMonth);
+        if (active) {
+          await notifyPreviousMonthSummary(userId, summary);
+        }
+      })()
+        .catch((error: unknown) => {
+          console.warn('Monthly summary notification could not be prepared.', error);
+        })
+        .finally(() => {
+          monthlySummaryChecks.current.delete(checkKey);
+        });
+      return () => {
+        active = false;
+      };
+    }, [accessToken, userId]),
   );
 
   const summary = dashboard?.summary;

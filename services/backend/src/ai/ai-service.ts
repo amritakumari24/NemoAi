@@ -62,7 +62,7 @@ function safeClarification(text: string | undefined): string | null {
 }
 
 function fallbackClarification(): string {
-  return 'I can check recorded monthly income, expenses, category spending, budgets, savings progress, recurring records, or simulate a purchase. What would you like to look at?';
+  return 'I can check recorded monthly income, expenses, category spending, budgets, savings progress, possible expense patterns, or simulate a purchase. What would you like to look at?';
 }
 
 function modelUnavailable(error: unknown): AppError {

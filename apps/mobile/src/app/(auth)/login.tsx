@@ -45,7 +45,7 @@ export default function LoginScreen() {
       title="Good to see you."
     >
       {!isConfigured ? (
-        <AuthNotice>{authError ?? 'Supabase Auth is not configured.'}</AuthNotice>
+        <AuthNotice>{authError ?? 'Set EXPO_PUBLIC_API_URL to the Nemo backend.'}</AuthNotice>
       ) : null}
       {errorMessage ? <AuthNotice>{errorMessage}</AuthNotice> : null}
       <AuthInput

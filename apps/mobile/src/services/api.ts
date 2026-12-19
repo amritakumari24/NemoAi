@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import {
   authProfileResponseSchema,
+  authSessionResponseSchema,
   aiChatRequestSchema,
   aiChatResponseSchema,
   aiConversationListResponseSchema,
@@ -13,8 +14,13 @@ import {
   dashboardResponseSchema,
   dashboardSummaryResponseSchema,
   onboardingProgressRequestSchema,
+  notificationPreferencesPatchSchema,
+  notificationPreferencesResponseSchema,
+  purchaseSimulationRequestSchema,
+  purchaseSimulationResponseSchema,
   profilePatchSchema,
   profileResponseSchema,
+  recurringTransactionsResponseSchema,
   savingsGoalContributionResponseSchema,
   savingsGoalContributionSchema,
   savingsGoalCreateSchema,
@@ -38,6 +44,7 @@ import {
   type DashboardMonth,
   type DashboardResponse,
   type DashboardSummary,
+  type NotificationPreferences,
   type OnboardingProgressRequest,
   type ProfilePatch,
   type ProfileResponse,
@@ -48,6 +55,8 @@ import {
   type TransactionPatch,
   type TransactionResponse,
   type AuthProfile,
+  type SignInInput,
+  type SignUpInput,
   type AiChatResponse,
   type AiConversationListResponse,
   type AiConversationResponse,
@@ -61,6 +70,9 @@ import {
   type SavingsGoalListResponse,
   type SavingsGoalPatch,
   type SavingsGoalResponse,
+  type PurchaseSimulationRequest,
+  type PurchaseSimulationResponse,
+  type RecurringTransactionsResponse,
 } from '@nemo/shared';
 import { z } from 'zod';
 
@@ -88,6 +100,47 @@ export class ApiRequestError extends Error {
     super(message);
     this.name = 'ApiRequestError';
   }
+}
+
+async function authRequest(path: string, body?: unknown, accessToken?: string) {
+  const response = await fetch(`${API_BASE_URL}/auth${path}`, {
+    method: 'POST',
+    headers: {
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const result: unknown = response.status === 204 ? undefined : await response.json();
+  if (!response.ok) {
+    const parsedError = apiErrorSchema.safeParse(result);
+    throw new ApiRequestError(
+      parsedError.success ? parsedError.data.error.message : `The API returned HTTP ${response.status}.`,
+      response.status,
+      parsedError.success ? parsedError.data.error.code : undefined,
+    );
+  }
+  return result;
+}
+
+export async function createMongoAccount(input: SignUpInput) {
+  return authSessionResponseSchema.parse(await authRequest('/signup', input));
+}
+
+export async function loginMongoAccount(input: SignInInput) {
+  return authSessionResponseSchema.parse(await authRequest('/login', input));
+}
+
+export async function logoutMongoAccount(accessToken: string) {
+  await authRequest('/logout', undefined, accessToken);
+}
+
+export async function requestMongoPasswordReset(email: string) {
+  await authRequest('/password-reset/request', { email });
+}
+
+export async function confirmMongoPasswordReset(token: string, password: string) {
+  await authRequest('/password-reset/confirm', { token, password });
 }
 
 export async function fetchAuthenticatedProfile(
@@ -279,6 +332,56 @@ export async function fetchDashboardSummary(
     'GET',
   );
   return dashboardSummaryResponseSchema.parse(result).summary;
+}
+
+export async function simulatePurchase(
+  accessToken: string,
+  input: PurchaseSimulationRequest,
+): Promise<PurchaseSimulationResponse> {
+  const validatedInput = purchaseSimulationRequestSchema.parse(input);
+  const result = await authenticatedApiRequest(
+    accessToken,
+    '/simulator/purchase',
+    'POST',
+    validatedInput,
+  );
+  return purchaseSimulationResponseSchema.parse(result);
+}
+
+export async function fetchRecurringTransactions(
+  accessToken: string,
+): Promise<RecurringTransactionsResponse> {
+  const result = await authenticatedApiRequest(
+    accessToken,
+    '/transactions/recurring',
+    'GET',
+  );
+  return recurringTransactionsResponseSchema.parse(result);
+}
+
+export async function fetchNotificationPreferences(
+  accessToken: string,
+): Promise<NotificationPreferences> {
+  const result = await authenticatedApiRequest(
+    accessToken,
+    '/notifications/preferences',
+    'GET',
+  );
+  return notificationPreferencesResponseSchema.parse(result).preferences;
+}
+
+export async function updateNotificationPreferences(
+  accessToken: string,
+  input: Partial<NotificationPreferences>,
+): Promise<NotificationPreferences> {
+  const validatedInput = notificationPreferencesPatchSchema.parse(input);
+  const result = await authenticatedApiRequest(
+    accessToken,
+    '/notifications/preferences',
+    'PATCH',
+    validatedInput,
+  );
+  return notificationPreferencesResponseSchema.parse(result).preferences;
 }
 
 export async function fetchBudgets(

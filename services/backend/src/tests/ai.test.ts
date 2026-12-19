@@ -6,7 +6,7 @@ import { Types } from 'mongoose';
 import { createApp } from '../app.js';
 import type {
   AuthenticatedUser,
-  VerifiedSupabaseIdentity,
+  VerifiedIdentity,
 } from '../auth/types.js';
 import type { AppEnvironment } from '../config/env.js';
 import type {
@@ -25,6 +25,7 @@ import type {
   ChatMessageDocument,
   ChatSessionDocument,
 } from '../ai/ai-repository.js';
+import type { RecurringTransactionRecord } from '../transactions/recurring-transaction-service.js';
 import type {
   AiHistoryItem,
   AiToolRouter,
@@ -36,17 +37,17 @@ const environment: AppEnvironment = {
   NODE_ENV: 'test',
   PORT: 4000,
   MONGODB_URI: 'mongodb://127.0.0.1:27017/nemoai-test',
-  SUPABASE_URL: 'https://nemo-test.supabase.co',
-  SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
-  STATEMENT_STORAGE_BUCKET: 'bank-statements',
+  AUTH_JWT_SECRET: 'test-secret-with-at-least-thirty-two-characters',
+  SMTP_PORT: 587,
+  PASSWORD_RESET_URL: 'nemoai://reset-password',
   CORS_ORIGIN: 'http://localhost:8081',
 };
-const identityA: VerifiedSupabaseIdentity = {
+const identityA: VerifiedIdentity = {
   id: '98be0f66-f20e-4e16-a4cf-019e66e91fda',
   email: 'person-a@example.com',
   userMetadata: {},
 };
-const identityB: VerifiedSupabaseIdentity = {
+const identityB: VerifiedIdentity = {
   id: 'fe2f218c-ed6d-437c-a32a-3ca4a0560a0c',
   email: 'person-b@example.com',
   userMetadata: {},
@@ -64,7 +65,6 @@ const profiles = new Map<string, AuthenticatedUser>([
     identityA.id,
     {
       userId: ownerA,
-      supabaseUserId: identityA.id,
       email: identityA.email ?? 'person-a@example.com',
       displayName: 'Person A',
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -74,7 +74,6 @@ const profiles = new Map<string, AuthenticatedUser>([
     identityB.id,
     {
       userId: ownerB,
-      supabaseUserId: identityB.id,
       email: identityB.email ?? 'person-b@example.com',
       displayName: 'Person B',
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -183,6 +182,36 @@ class MemoryAiRepository implements AiRepository {
         ? ownerACategories.map((category) => category.id)
         : [categoryBId.toString()],
     );
+  }
+
+  async listTransactionHistory(
+    userId: Types.ObjectId,
+    from: Date,
+    until: Date,
+    limit: number,
+  ): Promise<RecurringTransactionRecord[]> {
+    if (!userId.equals(ownerA)) {
+      return [];
+    }
+    return [84, 56, 28]
+      .map((daysAgo) => {
+        const transactionDate = new Date();
+        transactionDate.setUTCDate(transactionDate.getUTCDate() - daysAgo);
+        transactionDate.setUTCHours(12, 0, 0, 0);
+        return {
+          categoryId: groceriesCategoryId.toString(),
+          kind: 'expense' as const,
+          amountPaise: 9500,
+          transactionDate,
+          description: 'Video plan',
+        };
+      })
+      .filter(
+        (transaction) =>
+          transaction.transactionDate >= from &&
+          transaction.transactionDate < until,
+      )
+      .slice(0, limit);
   }
 
   async listConversations(
@@ -338,7 +367,7 @@ async function startServer(
   router: AiToolRouter,
 ) {
   const server = createApp(environment, {
-    verifySupabaseToken: async (token) => {
+    verifyAccessToken: async (token) => {
       if (token === 'tokenA') {
         return identityA;
       }
@@ -463,7 +492,7 @@ test('AI chat answers from owner-scoped calculations and persists conversation h
   }
 });
 
-test('AI financial tools report budget, savings pace, purchase uncertainty, and unavailable recurring data', async () => {
+test('AI financial tools report budget, savings pace, purchase uncertainty, and evidence-based recurrence candidates', async () => {
   const repository = new MemoryAiRepository();
   const router = new FakeAiToolRouter();
   const server = await startServer(repository, router);
@@ -500,7 +529,30 @@ test('AI financial tools report budget, savings pace, purchase uncertainty, and 
       headers: { ...headers(), 'content-type': 'application/json' },
       body: JSON.stringify({ message: 'What recurring transactions do I have?' }),
     });
-    assert.match((await recurring.json()).assistantMessage.content, /aren’t tracked/);
+    const recurringResult = await recurring.json();
+    assert.match(
+      recurringResult.assistantMessage.content,
+      /possible recurring expense patterns/,
+    );
+    assert.match(
+      recurringResult.assistantMessage.content,
+      /not confirmed active subscriptions/,
+    );
+
+    const noRecurringEvidence = await fetch(
+      `${server.baseUrl}/api/ai/chat`,
+      {
+        method: 'POST',
+        headers: { ...headers('tokenB'), 'content-type': 'application/json' },
+        body: JSON.stringify({
+          message: 'What recurring transactions do I have?',
+        }),
+      },
+    );
+    assert.match(
+      (await noRecurringEvidence.json()).assistantMessage.content,
+      /don’t have enough consistently spaced/,
+    );
 
     const categories = await fetch(`${server.baseUrl}/api/ai/chat`, {
       method: 'POST',
@@ -554,7 +606,7 @@ test('AI rejects invalid requests and unsafe model tool arguments; disabled AI r
     assert.equal(invalidModelArguments.status, 502);
 
     const noAiServer = createApp(environment, {
-      verifySupabaseToken: async () => identityA,
+      verifyAccessToken: async () => identityA,
       resolveProfile: async () => profiles.get(identityA.id)!,
       aiRepository: repository,
     }).listen(0);

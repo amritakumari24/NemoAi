@@ -5,7 +5,7 @@ import {
 } from '@nemo/shared';
 import type {
   AuthenticatedProfileResolver,
-  SupabaseTokenVerifier,
+  AccessTokenVerifier,
 } from '../auth/types.js';
 import {
   authenticatedUser,
@@ -14,7 +14,7 @@ import {
 import type { BudgetService } from '../budgets/budget-service.js';
 
 export function createBudgetsRouter(
-  verifyToken: SupabaseTokenVerifier,
+  verifyToken: AccessTokenVerifier,
   resolveProfile: AuthenticatedProfileResolver,
   budgetService: BudgetService,
 ): Router {

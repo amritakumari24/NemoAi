@@ -62,23 +62,15 @@ test('all requested models use ObjectId document identifiers', () => {
   }
 });
 
-test('user profiles support Supabase identity without discarding legacy password hashes', async () => {
+test('Mongo users keep password hashes excluded from normal queries', async () => {
   const profile = new UserModel({
     email: 'person@example.com',
     displayName: 'Test User',
-    supabaseUserId: '98be0f66-f20e-4e16-a4cf-019e66e91fda',
   });
 
   await assert.doesNotReject(profile.validate());
   assert.equal(profile.schema.path('passwordHash')?.options.select, false);
-  assert.ok(
-    UserModel.schema.indexes().some(
-      ([keys, options]) =>
-        keys.supabaseUserId === 1 &&
-        options.unique === true &&
-        options.sparse === true,
-    ),
-  );
+  assert.ok(UserModel.schema.indexes().some(([keys, options]) => keys.email === 1 && options.unique === true));
 });
 
 test('onboarding income is stored as safe integer paise', async () => {

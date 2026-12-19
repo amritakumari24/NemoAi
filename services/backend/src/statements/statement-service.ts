@@ -277,7 +277,7 @@ export function createStatementService(
         throw new AppError(
           503,
           'STATEMENT_STORAGE_NOT_CONFIGURED',
-          'Statement upload is unavailable until private Supabase Storage is configured on the backend.',
+          'Statement upload is unavailable until MongoDB is connected.',
         );
       }
       const originalFileName = validateUpload(file);

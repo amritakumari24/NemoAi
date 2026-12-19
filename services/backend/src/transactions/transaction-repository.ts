@@ -45,6 +45,12 @@ export interface TransactionRepository {
     userId: Types.ObjectId,
     filters: TransactionListFilters,
   ): Promise<{ transactions: TransactionDocument[]; total: number }>;
+  listTransactionHistory(
+    userId: Types.ObjectId,
+    from: Date,
+    until: Date,
+    limit: number,
+  ): Promise<TransactionDocument[]>;
   findTransaction(
     userId: Types.ObjectId,
     transactionId: Types.ObjectId,
@@ -134,6 +140,16 @@ export const mongoTransactionRepository: TransactionRepository = {
       TransactionModel.countDocuments(query).exec(),
     ]);
     return { transactions, total };
+  },
+
+  listTransactionHistory(userId, from, until, limit) {
+    return TransactionModel.find({
+      userId,
+      transactionDate: { $gte: from, $lt: until },
+    })
+      .sort({ transactionDate: -1, _id: -1 })
+      .limit(limit)
+      .exec();
   },
 
   findTransaction(userId, transactionId) {

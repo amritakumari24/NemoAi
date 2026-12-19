@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { aiChatRequestSchema } from '@nemo/shared';
 import type {
   AuthenticatedProfileResolver,
-  SupabaseTokenVerifier,
+  AccessTokenVerifier,
 } from '../auth/types.js';
 import {
   authenticatedUser,
@@ -11,7 +11,7 @@ import {
 import type { AiService } from '../ai/ai-service.js';
 
 export function createAiRouter(
-  verifyToken: SupabaseTokenVerifier,
+  verifyToken: AccessTokenVerifier,
   resolveProfile: AuthenticatedProfileResolver,
   aiService: AiService,
 ): Router {

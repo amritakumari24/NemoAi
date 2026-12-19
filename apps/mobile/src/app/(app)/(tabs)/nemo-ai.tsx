@@ -24,6 +24,9 @@ import {
 import { useAuth } from '../../../contexts/AuthContext';
 import { useTheme } from '../../../theme/ThemeContext';
 import { radii, spacing } from '../../../theme/tokens';
+import { useVoiceTranscription } from '../../../hooks/useVoiceTranscription';
+import { triggerSuccessHaptic } from '../../../utils/haptic-feedback';
+import { NemoMascot } from '../../../components/mascot/NemoMascot';
 import {
   apiErrorMessage,
   fetchAiConversation,
@@ -57,6 +60,18 @@ export default function NemoAiScreen() {
   const [chatError, setChatError] = useState<string | null>(null);
   const [failedMessage, setFailedMessage] = useState<string | null>(null);
   const [historyRefresh, setHistoryRefresh] = useState(0);
+  const applyVoiceDraft = useCallback((transcript: string) => {
+    setDraft((current) =>
+      current.trim() ? `${current.trim()} ${transcript}` : transcript,
+    );
+    setChatError(null);
+  }, []);
+  const {
+    isListening,
+    voiceError,
+    startListening,
+    stopListening,
+  } = useVoiceTranscription(applyVoiceDraft);
 
   const visibleConversations = useMemo(
     () => (conversationsUserId === userId ? conversations : []),
@@ -157,6 +172,7 @@ export default function NemoAiScreen() {
         setDraft('');
         setFailedMessage(null);
         setHistoryRefresh((value) => value + 1);
+        triggerSuccessHaptic();
       } catch (error) {
         setChatError(apiErrorMessage(error));
         setFailedMessage(trimmedMessage);
@@ -245,6 +261,17 @@ export default function NemoAiScreen() {
 
       <AppCard>
         <SectionHeader title={conversationTitle} />
+        {isListening ? (
+          <View style={styles.listeningRow}>
+            <NemoMascot expression="listening" size={40} />
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[styles.notice, { color: colors.primary }]}
+            >
+              Listening. Your transcript will stay in the draft until you tap Send.
+            </Text>
+          </View>
+        ) : null}
         {isLoadingConversation ? (
           <View style={styles.loadingRow}>
             <ActivityIndicator color={colors.primary} />
@@ -340,9 +367,18 @@ export default function NemoAiScreen() {
               style={styles.messageAvatar}
               resizeMode="contain"
             />
+            <NemoMascot expression="thinking" size={40} />
             <ActivityIndicator color={colors.primary} />
             <Text style={[styles.notice, { color: colors.secondaryText }]}>
               Nemo is thinking…
+            </Text>
+          </View>
+        ) : null}
+        {!isSending && messages.at(-1)?.role === 'assistant' ? (
+          <View style={styles.listeningRow}>
+            <NemoMascot expression="happy" size={34} />
+            <Text style={[styles.notice, { color: colors.secondaryText }]}>
+              Here to help with your recorded data.
             </Text>
           </View>
         ) : null}
@@ -381,13 +417,35 @@ export default function NemoAiScreen() {
             style={[styles.input, { color: colors.text }]}
             value={draft}
           />
-          <PrimaryButton
-            disabled={!draft.trim() || isLoadingConversation}
-            label="Send"
-            loading={isSending}
-            onPress={() => void submitMessage()}
-          />
+          <View style={styles.composerActions}>
+            <SecondaryButton
+              disabled={isSending}
+              label={isListening ? 'Stop listening' : 'Speak a question'}
+              onPress={() =>
+                isListening ? stopListening() : void startListening()
+              }
+            />
+            <PrimaryButton
+              disabled={!draft.trim() || isLoadingConversation}
+              label="Send"
+              loading={isSending}
+              onPress={() => void submitMessage()}
+            />
+          </View>
         </View>
+        {voiceError ? (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[styles.notice, { color: colors.danger }]}
+          >
+            {voiceError}
+          </Text>
+        ) : null}
+        <Text style={[styles.voicePrivacy, { color: colors.secondaryText }]}>
+          Your device’s speech service transcribes audio. It may process audio
+          according to that service’s privacy policy; Nemo only uses the draft
+          text and never sends it until you tap Send.
+        </Text>
       </AppCard>
     </AppScreen>
   );
@@ -498,6 +556,22 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     borderWidth: 1,
     borderRadius: radii.md,
+  },
+  composerActions: {
+    width: '100%',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  listeningRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  voicePrivacy: {
+    fontSize: 11,
+    lineHeight: 16,
   },
   input: {
     width: '100%',

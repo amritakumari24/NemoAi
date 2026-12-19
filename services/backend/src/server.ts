@@ -28,12 +28,15 @@ async function startServer(): Promise<void> {
     console.info(`Received ${signal}; shutting down.`);
     server.close((error?: Error) => {
       if (error) {
-        console.error('HTTP server shutdown failed:', error);
+        console.error('HTTP server shutdown failed', error.name);
         process.exitCode = 1;
       }
 
       void disconnectFromDatabase().catch((disconnectError: unknown) => {
-        console.error('MongoDB disconnect failed:', disconnectError);
+        console.error(
+          'MongoDB disconnect failed',
+          disconnectError instanceof Error ? disconnectError.name : 'UnknownError',
+        );
         process.exitCode = 1;
       });
     });
@@ -43,16 +46,22 @@ async function startServer(): Promise<void> {
   process.once('SIGTERM', shutdown);
 
   server.on('error', (error: Error) => {
-    console.error('HTTP server failed:', error);
+    console.error('HTTP server failed', error.name);
     process.exitCode = 1;
     void disconnectFromDatabase().catch((disconnectError: unknown) => {
-      console.error('MongoDB disconnect failed:', disconnectError);
+      console.error(
+        'MongoDB disconnect failed',
+        disconnectError instanceof Error ? disconnectError.name : 'UnknownError',
+      );
       process.exitCode = 1;
     });
   });
 }
 
 void startServer().catch((error: unknown) => {
-  console.error('Backend startup failed:', error);
+  console.error(
+    'Backend startup failed',
+    error instanceof Error ? error.name : 'UnknownError',
+  );
   process.exitCode = 1;
 });

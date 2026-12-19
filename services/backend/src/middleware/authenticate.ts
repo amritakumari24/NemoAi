@@ -1,17 +1,14 @@
 import type { RequestHandler } from 'express';
-import { z } from 'zod';
 import { AppError } from '../errors/app-error.js';
 import type {
   AuthenticatedProfileResolver,
   AuthenticatedUser,
-  SupabaseTokenVerifier,
+  AccessTokenVerifier,
 } from '../auth/types.js';
 import { resolveMongoUserProfile } from '../auth/user-profile.js';
 
-const supabaseUserIdSchema = z.string().uuid();
-
 export function requireAuthentication(
-  verifyToken: SupabaseTokenVerifier,
+  verifyToken: AccessTokenVerifier,
   resolveProfile: AuthenticatedProfileResolver = resolveMongoUserProfile,
 ): RequestHandler {
   return async (request, _response, next) => {
@@ -31,14 +28,6 @@ export function requireAuthentication(
 
     try {
       const identity = await verifyToken(token);
-      if (!supabaseUserIdSchema.safeParse(identity.id).success) {
-        throw new AppError(
-          401,
-          'INVALID_TOKEN',
-          'The authenticated identity is invalid.',
-        );
-      }
-
       request.auth = await resolveProfile(identity);
       next();
     } catch (error) {

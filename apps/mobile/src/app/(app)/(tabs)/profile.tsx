@@ -14,6 +14,7 @@ import { AuthNotice } from '../../../components/auth/AuthComponents';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useProfile } from '../../../contexts/ProfileContext';
 import { authErrorMessage } from '../../../services/api';
+import { clearLocalReminderSchedule } from '../../../services/local-notifications';
 import { useTheme } from '../../../theme/ThemeContext';
 import { radii, spacing } from '../../../theme/tokens';
 
@@ -30,6 +31,14 @@ export default function ProfileScreen() {
     setIsSigningOut(true);
     try {
       await signOut();
+      try {
+        await clearLocalReminderSchedule();
+      } catch (notificationError) {
+        console.warn(
+          'Local reminders could not be cleared after sign-out.',
+          notificationError,
+        );
+      }
     } catch (error) {
       setLogoutError(authErrorMessage(error));
     } finally {
@@ -88,6 +97,34 @@ export default function ProfileScreen() {
           <View style={[styles.line, { backgroundColor: colors.border }]} />
         </View>
         <ThemeToggle />
+      </AppCard>
+
+      <AppCard>
+        <SectionHeader title="Tools and reminders" />
+        <Text style={[styles.aboutCopy, { color: colors.secondaryText }]}>
+          Explore purchase scenarios and choose which local reminders Nemo may
+          show on this device.
+        </Text>
+        <View style={styles.aboutButton}>
+          <SecondaryButton
+            label="Purchase simulator"
+            onPress={() =>
+              router.push(
+                '/(app)/purchase-simulator' as import('expo-router').Href,
+              )
+            }
+          />
+        </View>
+        <View style={styles.aboutButton}>
+          <SecondaryButton
+            label="Notification settings"
+            onPress={() =>
+              router.push(
+                '/(app)/notification-settings' as import('expo-router').Href,
+              )
+            }
+          />
+        </View>
       </AppCard>
 
       <AppCard>

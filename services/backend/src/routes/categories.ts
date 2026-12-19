@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { transactionKindSchema } from '@nemo/shared';
 import type {
   AuthenticatedProfileResolver,
-  SupabaseTokenVerifier,
+  AccessTokenVerifier,
 } from '../auth/types.js';
 import {
   authenticatedUser,
@@ -16,7 +16,7 @@ const categoryListQuerySchema = z
   .strict();
 
 export function createCategoriesRouter(
-  verifyToken: SupabaseTokenVerifier,
+  verifyToken: AccessTokenVerifier,
   resolveProfile: AuthenticatedProfileResolver,
   transactionService: TransactionService,
 ): Router {

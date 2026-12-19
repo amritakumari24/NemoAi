@@ -54,7 +54,7 @@ export default function SignupScreen() {
     >
       {!isConfigured ? (
         <AuthNotice>
-          Configure Supabase Auth in the mobile environment before creating an account.
+          Set EXPO_PUBLIC_API_URL to the Nemo backend before creating an account.
         </AuthNotice>
       ) : null}
       {errorMessage ? <AuthNotice>{errorMessage}</AuthNotice> : null}

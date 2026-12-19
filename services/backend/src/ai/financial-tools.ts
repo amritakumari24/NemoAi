@@ -13,6 +13,7 @@ import {
 } from '../financial/budget-calculation-service.js';
 import { monthRange } from '../financial/month-range.js';
 import type { AiRepository } from './ai-repository.js';
+import { detectRecurringCandidates } from '../transactions/recurring-transaction-service.js';
 
 type ToolPayload = Record<string, unknown>;
 
@@ -368,12 +369,31 @@ export async function executeFinancialTool(
 
     case 'getRecurringTransactions': {
       noArgumentsSchema.parse(untrustedArguments);
+      const until = new Date();
+      const from = new Date(until);
+      from.setUTCDate(from.getUTCDate() - 365);
+      const [transactions, categories] = await Promise.all([
+        repository.listTransactionHistory(userId, from, until, 2000),
+        repository.listExpenseCategories(userId),
+      ]);
+      const candidates = detectRecurringCandidates(transactions, categories);
       args = {};
       result = {
-        status: 'unavailable',
-        reason: 'Recurring transactions are not currently tracked.',
+        status: candidates.length
+          ? 'possible_patterns_found'
+          : 'insufficient_evidence',
+        candidates,
+        disclaimer:
+          'Patterns come only from saved expenses and do not confirm active subscriptions or future charges.',
       };
-      answer = 'Recurring transactions aren’t tracked in Nemo yet, so I can’t reliably identify recurring payments.';
+      answer = candidates.length
+        ? `I noticed these possible recurring expense patterns in your saved history: ${candidates
+            .map(
+              (candidate) =>
+                `${candidate.description} (${candidate.categoryName}), around ${formatPaise(candidate.typicalAmountPaise)} per ${candidate.frequency} pattern from ${candidate.occurrenceCount} observations`,
+            )
+            .join('; ')}. These are pattern suggestions only, not confirmed active subscriptions or future charges.`
+        : 'I don’t have enough consistently spaced, similar saved expenses to suggest a recurring pattern yet. Nemo does not infer that a subscription is active or cancelled.';
       break;
     }
 

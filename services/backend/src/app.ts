@@ -3,12 +3,13 @@ import express from 'express';
 import { healthResponseSchema } from '@nemo/shared';
 import type {
   AuthenticatedProfileResolver,
-  SupabaseTokenVerifier,
+  AccessTokenVerifier,
 } from './auth/types.js';
 import { resolveMongoUserProfile } from './auth/user-profile.js';
-import { createSupabaseAccessTokenVerifier } from './auth/supabase-token.js';
+import { createMongoAuth, verifyMongoAccessToken } from './auth/mongo-auth.js';
 import type { AppEnvironment } from './config/env.js';
 import { errorHandler, notFoundHandler } from './errors/error-handler.js';
+import { createRateLimit } from './middleware/rate-limit.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createAiRouter } from './routes/ai.js';
 import { createBudgetsRouter } from './routes/budgets.js';
@@ -18,6 +19,8 @@ import { createGoalsRouter } from './routes/goals.js';
 import { createProfileRouter } from './routes/profile.js';
 import { createTransactionsRouter } from './routes/transactions.js';
 import { createStatementsRouter } from './routes/statements.js';
+import { createSimulatorRouter } from './routes/simulator.js';
+import { createNotificationsRouter } from './routes/notifications.js';
 import {
   createBudgetService,
   type BudgetService,
@@ -51,6 +54,10 @@ import {
   type TransactionRepository,
 } from './transactions/transaction-repository.js';
 import {
+  createRecurringTransactionService,
+  type RecurringTransactionService,
+} from './transactions/recurring-transaction-service.js';
+import {
   createProfileService,
   type ProfileService,
 } from './profile/profile-service.js';
@@ -80,17 +87,31 @@ import {
   type StatementProcessor,
 } from './statements/statement-processor.js';
 import {
-  createSupabaseStatementStorage,
+  createMongoStatementStorage,
   type StatementStorage,
 } from './statements/statement-storage.js';
+import {
+  createPurchaseSimulationService,
+  type PurchaseSimulationService,
+} from './simulator/purchase-simulation-service.js';
+import {
+  createNotificationPreferenceService,
+  type NotificationPreferenceService,
+} from './notifications/notification-preference-service.js';
+import {
+  mongoNotificationPreferenceRepository,
+  type NotificationPreferenceRepository,
+} from './notifications/notification-preference-repository.js';
 
 export interface AppAuthDependencies {
-  verifySupabaseToken?: SupabaseTokenVerifier;
+  verifyAccessToken?: AccessTokenVerifier;
+  authService?: ReturnType<typeof createMongoAuth>;
   resolveProfile?: AuthenticatedProfileResolver;
   profileRepository?: ProfileRepository;
   profileService?: ProfileService;
   transactionRepository?: TransactionRepository;
   transactionService?: TransactionService;
+  recurringTransactionService?: RecurringTransactionService;
   dashboardRepository?: DashboardRepository;
   dashboardService?: DashboardService;
   budgetRepository?: BudgetRepository;
@@ -104,6 +125,9 @@ export interface AppAuthDependencies {
   statementStorage?: StatementStorage | null;
   statementProcessor?: StatementProcessor;
   statementService?: StatementService;
+  purchaseSimulationService?: PurchaseSimulationService;
+  notificationPreferenceRepository?: NotificationPreferenceRepository;
+  notificationPreferenceService?: NotificationPreferenceService;
 }
 
 export function createApp(
@@ -112,8 +136,9 @@ export function createApp(
 ) {
   const app = express();
   const verifyToken =
-    authDependencies.verifySupabaseToken ??
-    createSupabaseAccessTokenVerifier(environment);
+    authDependencies.verifyAccessToken ??
+    ((token: string) => verifyMongoAccessToken(token, environment));
+  const authService = authDependencies.authService ?? createMongoAuth(environment);
   const resolveProfile =
     authDependencies.resolveProfile ?? resolveMongoUserProfile;
   const profileService =
@@ -121,11 +146,14 @@ export function createApp(
     createProfileService(
       authDependencies.profileRepository ?? mongoProfileRepository,
     );
+  const transactionRepository =
+    authDependencies.transactionRepository ?? mongoTransactionRepository;
   const transactionService =
     authDependencies.transactionService ??
-    createTransactionService(
-      authDependencies.transactionRepository ?? mongoTransactionRepository,
-    );
+    createTransactionService(transactionRepository);
+  const recurringTransactionService =
+    authDependencies.recurringTransactionService ??
+    createRecurringTransactionService(transactionRepository, transactionService);
   const dashboardRepository =
     authDependencies.dashboardRepository ?? mongoDashboardRepository;
   const dashboardService =
@@ -152,12 +180,48 @@ export function createApp(
     createStatementService(
     authDependencies.statementRepository ?? mongoStatementRepository,
     authDependencies.statementStorage ??
-      createSupabaseStatementStorage(environment),
+      createMongoStatementStorage(),
     authDependencies.statementProcessor ?? createDefaultStatementProcessor(),
+    );
+  const purchaseSimulationService =
+    authDependencies.purchaseSimulationService ??
+    createPurchaseSimulationService(dashboardService, transactionService);
+  const notificationPreferenceService =
+    authDependencies.notificationPreferenceService ??
+    createNotificationPreferenceService(
+      authDependencies.notificationPreferenceRepository ??
+        mongoNotificationPreferenceRepository,
     );
 
   app.disable('x-powered-by');
   app.use(cors({ origin: environment.CORS_ORIGIN }));
+  app.use(
+    '/api',
+    createRateLimit({
+      limit: environment.NODE_ENV === 'test' ? 10_000 : 180,
+      windowMs: 60_000,
+    }),
+  );
+  app.use('/api/auth/signup', createRateLimit({ limit: 5, windowMs: 60 * 60_000 }));
+  app.use('/api/auth/login', createRateLimit({ limit: 10, windowMs: 15 * 60_000 }));
+  app.use('/api/auth/password-reset', createRateLimit({ limit: 5, windowMs: 60 * 60_000 }));
+  app.use(
+    '/api/ai/chat',
+    createRateLimit({
+      limit: environment.NODE_ENV === 'test' ? 10_000 : 20,
+      windowMs: 60_000,
+      message: 'Nemo AI is receiving too many requests. Please wait a minute.',
+    }),
+  );
+  app.use(
+    '/api/statements',
+    createRateLimit({
+      limit: environment.NODE_ENV === 'test' ? 10_000 : 5,
+      windowMs: 60 * 60_000,
+      onlyPost: true,
+      message: 'Too many statement uploads. Please try again later.',
+    }),
+  );
   app.use(express.json({ limit: '32kb' }));
 
   app.get('/api/health', (_request, response) => {
@@ -169,7 +233,7 @@ export function createApp(
     );
   });
 
-  app.use('/api/auth', createAuthRouter(verifyToken, resolveProfile));
+  app.use('/api/auth', createAuthRouter(verifyToken, resolveProfile, authService));
   app.use(
     '/api/profile',
     createProfileRouter(verifyToken, resolveProfile, profileService),
@@ -180,7 +244,12 @@ export function createApp(
   );
   app.use(
     '/api/transactions',
-    createTransactionsRouter(verifyToken, resolveProfile, transactionService),
+    createTransactionsRouter(
+      verifyToken,
+      resolveProfile,
+      transactionService,
+      recurringTransactionService,
+    ),
   );
   app.use(
     '/api/dashboard',
@@ -197,9 +266,25 @@ export function createApp(
   app.use('/api/ai', createAiRouter(verifyToken, resolveProfile, aiService));
   app.use(
     '/api/statements',
-    createStatementsRouter(verifyToken, resolveProfile, environment, {
+    createStatementsRouter(verifyToken, resolveProfile, {
       service: statementService,
     }),
+  );
+  app.use(
+    '/api/simulator',
+    createSimulatorRouter(
+      verifyToken,
+      resolveProfile,
+      purchaseSimulationService,
+    ),
+  );
+  app.use(
+    '/api/notifications',
+    createNotificationsRouter(
+      verifyToken,
+      resolveProfile,
+      notificationPreferenceService,
+    ),
   );
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -37,6 +37,10 @@ export const signInSchema = z
 export const passwordResetRequestSchema = z
   .object({ email: emailSchema })
   .strict();
+export const passwordResetConfirmSchema = z.object({
+  token: z.string().min(32).max(256),
+  password: z.string().min(12).max(128),
+}).strict();
 
 export const authProfileResponseSchema = z
   .object({
@@ -46,6 +50,14 @@ export const authProfileResponseSchema = z
       displayName: z.string().min(1).max(80),
       createdAt: z.string().datetime(),
     }),
+  })
+  .strict();
+
+export const authSessionResponseSchema = z
+  .object({
+    accessToken: z.string().min(1),
+    expiresAt: z.string().datetime(),
+    user: authProfileResponseSchema.shape.user,
   })
   .strict();
 
@@ -715,6 +727,104 @@ export const statementImportResponseSchema = z
   })
   .strict();
 
+export const purchaseSimulationRequestSchema = z
+  .object({
+    amountPaise: positiveAmountPaiseSchema,
+    month: dashboardMonthSchema.optional(),
+    categoryId: objectIdSchema.optional(),
+    goalId: objectIdSchema.optional(),
+    availableFundsEstimatePaise: dashboardNonnegativePaiseSchema.optional(),
+    plannedGoalContributionPaise: dashboardNonnegativePaiseSchema.default(0),
+  })
+  .strict()
+  .refine(
+    ({ goalId, plannedGoalContributionPaise }) =>
+      plannedGoalContributionPaise === 0 || goalId !== undefined,
+    { message: 'Choose a savings goal for a planned contribution.' },
+  );
+
+export const purchaseSimulationResponseSchema = z
+  .object({
+    month: dashboardMonthSchema,
+    amountPaise: positiveAmountPaiseSchema,
+    recordedNetCashFlowPaise: dashboardPaiseSchema,
+    projectedRecordedNetCashFlowPaise: dashboardPaiseSchema,
+    availableFundsEstimate: z
+      .object({
+        startingPaise: dashboardNonnegativePaiseSchema,
+        afterPurchaseAndContributionPaise: dashboardPaiseSchema,
+      })
+      .strict()
+      .nullable(),
+    budgetImpact: z
+      .object({
+        categoryId: objectIdSchema,
+        categoryName: z.string().min(1).max(50),
+        spentPaise: dashboardNonnegativePaiseSchema,
+        limitPaise: positiveAmountPaiseSchema,
+        remainingBeforePurchasePaise: dashboardPaiseSchema,
+        remainingAfterPurchasePaise: dashboardPaiseSchema,
+      })
+      .strict()
+      .nullable(),
+    goalImpact: z
+      .object({
+        goalId: objectIdSchema,
+        goalName: z.string().min(1).max(100),
+        savedPaise: dashboardNonnegativePaiseSchema,
+        targetPaise: positiveAmountPaiseSchema,
+        remainingToTargetBeforePaise: dashboardNonnegativePaiseSchema,
+        plannedContributionPaise: dashboardNonnegativePaiseSchema,
+        remainingToTargetAfterPaise: dashboardNonnegativePaiseSchema,
+      })
+      .strict()
+      .nullable(),
+    assumptions: z.array(z.string().min(1).max(300)).min(1).max(5),
+  })
+  .strict();
+
+export const recurringTransactionCandidateSchema = z
+  .object({
+    categoryId: objectIdSchema,
+    categoryName: z.string().min(1).max(50),
+    description: z.string().min(1).max(500),
+    frequency: z.enum(['weekly', 'monthly']),
+    occurrenceCount: z.number().int().min(3).safe(),
+    typicalAmountPaise: positiveAmountPaiseSchema,
+    averageIntervalDays: z.number().finite().positive(),
+    firstObservedAt: transactionDateTimeSchema,
+    lastObservedAt: transactionDateTimeSchema,
+  })
+  .strict();
+
+export const recurringTransactionsResponseSchema = z
+  .object({
+    candidates: z.array(recurringTransactionCandidateSchema).max(20),
+    disclaimer: z.string().min(1).max(400),
+  })
+  .strict();
+
+export const notificationPreferencesSchema = z
+  .object({
+    localNotificationsEnabled: z.boolean(),
+    budgetReminders: z.boolean(),
+    savingsReminders: z.boolean(),
+    spendingAlerts: z.boolean(),
+    monthlySummary: z.boolean(),
+  })
+  .strict();
+
+export const notificationPreferencesPatchSchema = notificationPreferencesSchema
+  .partial()
+  .strict()
+  .refine((input) => Object.keys(input).length > 0, {
+    message: 'Choose at least one notification preference to update.',
+  });
+
+export const notificationPreferencesResponseSchema = z
+  .object({ preferences: notificationPreferencesSchema })
+  .strict();
+
 export type DashboardMonth = z.infer<typeof dashboardMonthSchema>;
 export type DashboardSummary = z.infer<typeof dashboardSummarySchema>;
 export type BudgetCreate = z.infer<typeof budgetCreateSchema>;
@@ -774,4 +884,19 @@ export type StatementReviewPatch = z.infer<
 >;
 export type StatementImportResponse = z.infer<
   typeof statementImportResponseSchema
+>;
+export type PurchaseSimulationRequest = z.infer<
+  typeof purchaseSimulationRequestSchema
+>;
+export type PurchaseSimulationResponse = z.infer<
+  typeof purchaseSimulationResponseSchema
+>;
+export type RecurringTransactionCandidate = z.infer<
+  typeof recurringTransactionCandidateSchema
+>;
+export type RecurringTransactionsResponse = z.infer<
+  typeof recurringTransactionsResponseSchema
+>;
+export type NotificationPreferences = z.infer<
+  typeof notificationPreferencesSchema
 >;

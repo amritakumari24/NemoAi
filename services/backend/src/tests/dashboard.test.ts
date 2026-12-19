@@ -6,7 +6,7 @@ import { Types } from 'mongoose';
 import { createApp } from '../app.js';
 import type {
   AuthenticatedUser,
-  VerifiedSupabaseIdentity,
+  VerifiedIdentity,
 } from '../auth/types.js';
 import type { AppEnvironment } from '../config/env.js';
 import {
@@ -22,18 +22,18 @@ const environment: AppEnvironment = {
   NODE_ENV: 'test',
   PORT: 4000,
   MONGODB_URI: 'mongodb://127.0.0.1:27017/nemoai-test',
-  SUPABASE_URL: 'https://nemo-test.supabase.co',
-  SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
-  STATEMENT_STORAGE_BUCKET: 'bank-statements',
+  AUTH_JWT_SECRET: 'test-secret-with-at-least-thirty-two-characters',
+  SMTP_PORT: 587,
+  PASSWORD_RESET_URL: 'nemoai://reset-password',
   CORS_ORIGIN: 'http://localhost:8081',
 };
 
-const identityA: VerifiedSupabaseIdentity = {
+const identityA: VerifiedIdentity = {
   id: '98be0f66-f20e-4e16-a4cf-019e66e91fda',
   email: 'person-a@example.com',
   userMetadata: {},
 };
-const identityB: VerifiedSupabaseIdentity = {
+const identityB: VerifiedIdentity = {
   id: 'fe2f218c-ed6d-437c-a32a-3ca4a0560a0c',
   email: 'person-b@example.com',
   userMetadata: {},
@@ -48,7 +48,6 @@ const profiles = new Map<string, AuthenticatedUser>([
     identityA.id,
     {
       userId: ownerA,
-      supabaseUserId: identityA.id,
       email: identityA.email ?? 'person-a@example.com',
       displayName: 'Person A',
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -58,7 +57,6 @@ const profiles = new Map<string, AuthenticatedUser>([
     identityB.id,
     {
       userId: ownerB,
-      supabaseUserId: identityB.id,
       email: identityB.email ?? 'person-b@example.com',
       displayName: 'Person B',
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -165,7 +163,7 @@ class MemoryDashboardRepository implements DashboardRepository {
 
 async function startDashboardServer(repository: DashboardRepository) {
   const server = createApp(environment, {
-    verifySupabaseToken: async (token) => {
+    verifyAccessToken: async (token) => {
       if (token === 'tokenA') {
         return identityA;
       }

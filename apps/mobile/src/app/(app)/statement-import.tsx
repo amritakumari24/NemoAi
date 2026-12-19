@@ -21,14 +21,18 @@ import { useAuth } from '../../contexts/AuthContext';
 import {
   apiErrorMessage,
   fetchCategories,
+  fetchBudgets,
+  fetchNotificationPreferences,
   fetchStatement,
   fetchStatements,
   importStatement,
   reviewStatementTransaction,
   uploadStatement,
 } from '../../services/api';
+import { notifyBudgetCrossing } from '../../services/local-notifications';
 import { useTheme } from '../../theme/ThemeContext';
 import { radii, spacing } from '../../theme/tokens';
+import { currentCalendarMonth } from '../../utils/calendar-month';
 import { transactionDateToIso, transactionIsoToLocalDate } from '../../utils/calendar-date';
 import { formatPaiseAmount, paiseToRupees, rupeesToPaise } from '../../utils/financial-amount';
 
@@ -151,6 +155,7 @@ export default function StatementImportScreen() {
   const [isImporting, setIsImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [notificationNotice, setNotificationNotice] = useState<string | null>(null);
 
   const applyDetail = useCallback((nextDetail: StatementDetailResponse) => {
     setDetail(nextDetail);
@@ -401,6 +406,23 @@ export default function StatementImportScreen() {
     setIsImporting(true);
     setError(null);
     setSuccess(null);
+    setNotificationNotice(null);
+    const month = currentCalendarMonth();
+    const hasConfirmedCurrentMonthExpenses = detail.transactions.some(
+      (transaction) =>
+        transaction.status === 'confirmed' &&
+        transaction.kind === 'expense' &&
+        transaction.transactionDate.slice(0, 7) === month,
+    );
+    let budgetsBefore: Awaited<ReturnType<typeof fetchBudgets>> | null = null;
+    let budgetCheckFailure: string | null = null;
+    if (hasConfirmedCurrentMonthExpenses) {
+      try {
+        budgetsBefore = await fetchBudgets(accessToken, month);
+      } catch (budgetError) {
+        budgetCheckFailure = apiErrorMessage(budgetError);
+      }
+    }
     try {
       const result = await importStatement(accessToken, detail.statement.id);
       const updated = await fetchStatement(accessToken, detail.statement.id);
@@ -410,6 +432,54 @@ export default function StatementImportScreen() {
           ? `${result.transactionsImported} reviewed transaction${result.transactionsImported === 1 ? '' : 's'} imported.`
           : 'Review complete. No transactions were imported.',
       );
+      if (budgetCheckFailure) {
+        setNotificationNotice(
+          `Import completed, but Nemo could not check for a budget alert: ${budgetCheckFailure}`,
+        );
+      }
+      if (budgetsBefore && result.transactionsImported > 0) {
+        try {
+          const [preferences, budgetsAfter] = await Promise.all([
+            fetchNotificationPreferences(accessToken),
+            fetchBudgets(accessToken, month),
+          ]);
+          if (preferences.localNotificationsEnabled && preferences.spendingAlerts) {
+            const budgetsByCategory = new Map(
+              budgetsAfter.budgets.map((budget) => [budget.categoryId, budget]),
+            );
+            const newlyReachedBudgets = budgetsBefore.budgets.filter(
+              (budgetBefore) => {
+                const budgetAfter = budgetsByCategory.get(budgetBefore.categoryId);
+                return (
+                  budgetBefore.spentPaise < budgetBefore.limitPaise &&
+                  budgetAfter !== undefined &&
+                  budgetAfter.spentPaise >= budgetAfter.limitPaise
+                );
+              },
+            );
+            for (const budgetBefore of newlyReachedBudgets) {
+              const budgetAfter = budgetsByCategory.get(budgetBefore.categoryId);
+              if (!budgetAfter) {
+                continue;
+              }
+              const notified = await notifyBudgetCrossing(
+                budgetAfter.categoryName,
+                budgetAfter.limitPaise,
+              );
+              if (!notified) {
+                setNotificationNotice(
+                  'Import completed, but this device cannot show the budget alert because local notification permission is unavailable.',
+                );
+                break;
+              }
+            }
+          }
+        } catch (notificationError) {
+          setNotificationNotice(
+            `Import completed, but the budget alert could not be checked: ${apiErrorMessage(notificationError)}`,
+          );
+        }
+      }
       await reload();
     } catch (importError) {
       setError(apiErrorMessage(importError));
@@ -435,6 +505,13 @@ export default function StatementImportScreen() {
       {success ? (
         <AppCard>
           <Text style={{ color: colors.success, lineHeight: 20 }}>{success}</Text>
+        </AppCard>
+      ) : null}
+      {notificationNotice ? (
+        <AppCard>
+          <Text style={{ color: colors.secondaryText, lineHeight: 20 }}>
+            {notificationNotice}
+          </Text>
         </AppCard>
       ) : null}
 

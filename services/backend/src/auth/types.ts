@@ -1,23 +1,22 @@
 import type { Types } from 'mongoose';
 
-export interface VerifiedSupabaseIdentity {
+export interface VerifiedIdentity {
   id: string;
-  email: string | null;
-  userMetadata: Record<string, unknown>;
+  email?: string;
+  userMetadata?: Record<string, unknown>;
 }
 
 export interface AuthenticatedUser {
   userId: Types.ObjectId;
-  supabaseUserId: string;
   email: string;
   displayName: string;
   createdAt: Date;
 }
 
-export type SupabaseTokenVerifier = (
+export type AccessTokenVerifier = (
   accessToken: string,
-) => Promise<VerifiedSupabaseIdentity>;
+) => Promise<VerifiedIdentity>;
 
 export type AuthenticatedProfileResolver = (
-  identity: VerifiedSupabaseIdentity,
+  identity: VerifiedIdentity,
 ) => Promise<AuthenticatedUser>;

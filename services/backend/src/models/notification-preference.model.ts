@@ -8,6 +8,9 @@ export interface NotificationPreferenceFields {
   monthlySummary: boolean;
   emailEnabled: boolean;
   pushEnabled: boolean;
+  localNotificationsEnabled: boolean;
+  savingsReminders: boolean;
+  spendingAlerts: boolean;
 }
 
 const notificationPreferenceSchema =
@@ -24,6 +27,9 @@ const notificationPreferenceSchema =
       monthlySummary: { type: Boolean, default: true },
       emailEnabled: { type: Boolean, default: true },
       pushEnabled: { type: Boolean, default: true },
+      localNotificationsEnabled: { type: Boolean, default: false },
+      savingsReminders: { type: Boolean, default: true },
+      spendingAlerts: { type: Boolean, default: true },
     },
     { timestamps: true, strict: 'throw' },
   );

@@ -42,6 +42,7 @@ import {
   paiseToRupees,
   rupeesToPaise,
 } from '../../../../utils/financial-amount';
+import { triggerSuccessHaptic } from '../../../../utils/haptic-feedback';
 
 interface GoalFormValues {
   name: string;
@@ -217,6 +218,7 @@ export default function SavingsGoalDetailScreen() {
       );
       setContributionVisible(false);
       setContributionAmount('');
+      triggerSuccessHaptic();
     } catch (error) {
       setContributionError(apiErrorMessage(error));
     } finally {

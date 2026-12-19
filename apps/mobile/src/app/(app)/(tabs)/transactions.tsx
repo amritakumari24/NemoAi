@@ -33,20 +33,31 @@ import {
 import { useAuth } from '../../../contexts/AuthContext';
 import { useTheme } from '../../../theme/ThemeContext';
 import { radii, spacing } from '../../../theme/tokens';
+import { useVoiceTranscription } from '../../../hooks/useVoiceTranscription';
+import { parseVoiceTransactionTranscript } from '../../../utils/voice-transaction';
 import {
+  triggerSelectionHaptic,
+  triggerSuccessHaptic,
+} from '../../../utils/haptic-feedback';
+import {
+  apiErrorMessage,
   authErrorMessage,
   createTransaction,
   deleteTransaction,
+  fetchBudgets,
   fetchCategories,
+  fetchNotificationPreferences,
   fetchTransactions,
   updateTransaction,
 } from '../../../services/api';
+import { notifyBudgetCrossing } from '../../../services/local-notifications';
 import {
   displayCalendarDate,
   formatCalendarDate,
   transactionDateToIso,
   transactionIsoToLocalDate,
 } from '../../../utils/calendar-date';
+import { currentCalendarMonth } from '../../../utils/calendar-month';
 import {
   formatPaiseAmount,
   paiseToRupees,
@@ -82,7 +93,10 @@ function FilterChip({ label, selected, onPress }: FilterChipProps) {
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      onPress={onPress}
+      onPress={() => {
+        triggerSelectionHaptic();
+        onPress();
+      }}
       style={[
         styles.chip,
         {
@@ -150,6 +164,10 @@ export default function TransactionsScreen() {
   );
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [notificationNotice, setNotificationNotice] = useState<string | null>(
+    null,
+  );
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [editingTransaction, setEditingTransaction] =
     useState<TransactionResponse | null>(null);
   const [selectedTransaction, setSelectedTransaction] =
@@ -170,6 +188,38 @@ export default function TransactionsScreen() {
   );
   const visibleTotal = transactionsUserId === userId ? total : 0;
   const visiblePage = transactionsUserId === userId ? page : 1;
+  const applyVoiceTransactionDraft = useCallback(
+    (transcript: string) => {
+      const parsed = parseVoiceTransactionTranscript(transcript);
+      if (!parsed.ok) {
+        setFormError(
+          parsed.reason === 'kind'
+            ? 'Say “spent” or “paid” for an expense, or “received” or “earned” for income.'
+            : 'Include a rupee amount with no more than two decimal places.',
+        );
+        return;
+      }
+      setFormValues((current) => ({
+        ...current,
+        kind: parsed.kind,
+        categoryId:
+          visibleCategories.find((category) => category.kind === parsed.kind)
+            ?.id ?? '',
+        amount: paiseToRupees(parsed.amountPaise),
+        description: parsed.description,
+        date: new Date(),
+      }));
+      setFormError(null);
+      setFormVisible(true);
+    },
+    [visibleCategories],
+  );
+  const {
+    isListening,
+    voiceError,
+    startListening,
+    stopListening,
+  } = useVoiceTranscription(applyVoiceTransactionDraft);
 
   useEffect(() => {
     if (!accessToken) {
@@ -318,7 +368,13 @@ export default function TransactionsScreen() {
     setEditingTransaction(null);
     setFormValues(emptyForm('expense', visibleCategories));
     setFormError(null);
+    setActionSuccess(null);
     setFormVisible(true);
+  };
+
+  const openVoiceForm = () => {
+    openAddForm();
+    void startListening();
   };
 
   const openEditForm = () => {
@@ -341,6 +397,7 @@ export default function TransactionsScreen() {
     });
     setSelectedTransaction(null);
     setFormError(null);
+    setActionSuccess(null);
     setFormVisible(true);
   };
 
@@ -358,22 +415,43 @@ export default function TransactionsScreen() {
       return;
     }
 
+    let amountPaise: number;
     try {
-      const amountPaise = rupeesToPaise(formValues.amount);
-      if (!amountPaise || amountPaise <= 0) {
-        setFormError('Enter an amount greater than ₹0.00.');
-        return;
-      }
+      amountPaise = rupeesToPaise(formValues.amount) ?? 0;
+    } catch (error) {
+      setFormError(apiErrorMessage(error));
+      return;
+    }
+    if (amountPaise < 1) {
+      setFormError('Enter an amount greater than ₹0.00.');
+      return;
+    }
 
-      const input: TransactionCreate = {
-        kind: formValues.kind,
-        categoryId: formValues.categoryId,
-        amountPaise,
-        transactionDate: transactionDateToIso(formValues.date),
-        description: formValues.description.trim(),
-      };
-      setIsSaving(true);
-      setFormError(null);
+    const input: TransactionCreate = {
+      kind: formValues.kind,
+      categoryId: formValues.categoryId,
+      amountPaise,
+      transactionDate: transactionDateToIso(formValues.date),
+      description: formValues.description.trim(),
+    };
+    setIsSaving(true);
+    setFormError(null);
+
+    let budgetsBefore: Awaited<ReturnType<typeof fetchBudgets>> | null = null;
+    let budgetCheckFailure: string | null = null;
+    const transactionMonth = formatCalendarDate(formValues.date).slice(0, 7);
+    if (
+      formValues.kind === 'expense' &&
+      transactionMonth === currentCalendarMonth()
+    ) {
+      try {
+        budgetsBefore = await fetchBudgets(accessToken, currentCalendarMonth());
+      } catch (error) {
+        budgetCheckFailure = apiErrorMessage(error);
+      }
+    }
+
+    try {
       if (editingTransaction) {
         await updateTransaction(accessToken, editingTransaction.id, input);
       } else {
@@ -382,6 +460,49 @@ export default function TransactionsScreen() {
       setFormVisible(false);
       setEditingTransaction(null);
       setRefreshKey((current) => current + 1);
+      setActionSuccess(editingTransaction ? 'Transaction updated.' : 'Transaction saved.');
+      setNotificationNotice(
+        budgetCheckFailure
+          ? `Transaction saved, but Nemo could not check for a budget alert: ${budgetCheckFailure}`
+          : null,
+      );
+      triggerSuccessHaptic();
+      if (budgetsBefore) {
+        try {
+          const [preferences, budgetsAfter] = await Promise.all([
+            fetchNotificationPreferences(accessToken),
+            fetchBudgets(accessToken, transactionMonth),
+          ]);
+          const previousBudget = budgetsBefore.budgets.find(
+            (budget) => budget.categoryId === input.categoryId,
+          );
+          const updatedBudget = budgetsAfter.budgets.find(
+            (budget) => budget.categoryId === input.categoryId,
+          );
+          if (
+            preferences.localNotificationsEnabled &&
+            preferences.spendingAlerts &&
+            previousBudget &&
+            updatedBudget &&
+            previousBudget.spentPaise < previousBudget.limitPaise &&
+            updatedBudget.spentPaise >= updatedBudget.limitPaise
+          ) {
+            const notified = await notifyBudgetCrossing(
+              updatedBudget.categoryName,
+              updatedBudget.limitPaise,
+            );
+            if (!notified) {
+              setNotificationNotice(
+                'The transaction was saved, but this device cannot show the budget alert because local notification permission is unavailable.',
+              );
+            }
+          }
+        } catch (error) {
+          setNotificationNotice(
+            `Transaction saved, but the budget alert could not be checked: ${apiErrorMessage(error)}`,
+          );
+        }
+      }
     } catch (error) {
       setFormError(authErrorMessage(error));
     } finally {
@@ -401,6 +522,8 @@ export default function TransactionsScreen() {
       setSelectedTransaction(null);
       setIsConfirmingDelete(false);
       setRefreshKey((current) => current + 1);
+      setActionSuccess('Transaction deleted.');
+      triggerSuccessHaptic();
     } catch (error) {
       setDeleteError(authErrorMessage(error));
     } finally {
@@ -459,6 +582,50 @@ export default function TransactionsScreen() {
           router.push('/(app)/statement-import' as import('expo-router').Href)
         }
       />
+      <View style={styles.featureLinks}>
+        <SecondaryButton
+          label="Add by voice · draft only"
+          onPress={openVoiceForm}
+        />
+        <SecondaryButton
+          label="Possible recurring expenses"
+          onPress={() =>
+            router.push('/(app)/recurring-transactions' as import('expo-router').Href)
+          }
+        />
+        <SecondaryButton
+          label="Purchase simulator"
+          onPress={() =>
+            router.push(
+              '/(app)/purchase-simulator' as import('expo-router').Href,
+            )
+          }
+        />
+      </View>
+      {voiceError ? (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[styles.helperText, { color: colors.danger }]}
+        >
+          {voiceError}
+        </Text>
+      ) : null}
+      {notificationNotice ? (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[styles.helperText, { color: colors.secondaryText }]}
+        >
+          {notificationNotice}
+        </Text>
+      ) : null}
+      {actionSuccess ? (
+        <View style={styles.successNotice}>
+          <NemoMascot expression="happy" size={40} />
+          <Text style={[styles.helperText, { color: colors.accent }]}>
+            {actionSuccess}
+          </Text>
+        </View>
+      ) : null}
 
       {categoriesError ? (
         <ErrorState
@@ -626,6 +793,30 @@ export default function TransactionsScreen() {
         onClose={() => setFiltersVisible(false)}
       >
         <Text style={[styles.fieldLabel, { color: colors.text }]}>Type</Text>
+        <View style={styles.voiceDraft}>
+          <SecondaryButton
+            label={isListening ? 'Stop listening' : 'Speak transaction details'}
+            onPress={() =>
+              isListening ? stopListening() : void startListening()
+            }
+          />
+          {isListening ? (
+            <View style={styles.listeningRow}>
+              <NemoMascot expression="listening" size={40} />
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[styles.helperText, { color: colors.primary }]}
+              >
+                Listening. Check and edit every detail before saving.
+              </Text>
+            </View>
+          ) : null}
+          <Text style={[styles.helperText, { color: colors.secondaryText }]}>
+            Your device’s speech service transcribes audio and may process it
+            according to its privacy policy. Nemo never saves the transcript
+            until you tap Save transaction.
+          </Text>
+        </View>
         <View style={styles.filterRow}>
           <FilterChip
             label="All"
@@ -919,6 +1110,24 @@ export default function TransactionsScreen() {
 const styles = StyleSheet.create({
   headerAction: {
     minWidth: 76,
+  },
+  featureLinks: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  successNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  voiceDraft: {
+    gap: spacing.sm,
+  },
+  listeningRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   filterRow: {
     flexDirection: 'row',

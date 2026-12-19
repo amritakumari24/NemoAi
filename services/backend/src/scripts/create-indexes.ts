@@ -3,11 +3,13 @@ import 'dotenv/config';
 import { loadEnvironment } from '../config/env.js';
 import { connectToDatabase, disconnectFromDatabase } from '../database/connection.js';
 import {
+  AuthSessionModel,
   BudgetModel,
   CategoryModel,
   ChatMessageModel,
   ChatSessionModel,
   NotificationPreferenceModel,
+  PasswordResetModel,
   SavingsGoalModel,
   StatementModel,
   StatementExtractedTransactionModel,
@@ -21,6 +23,7 @@ async function createDeclaredIndexes(): Promise<void> {
 
   try {
     await Promise.all([
+      AuthSessionModel.createIndexes(),
       UserModel.createIndexes(),
       CategoryModel.createIndexes(),
       TransactionModel.createIndexes(),
@@ -31,6 +34,7 @@ async function createDeclaredIndexes(): Promise<void> {
       ChatSessionModel.createIndexes(),
       ChatMessageModel.createIndexes(),
       NotificationPreferenceModel.createIndexes(),
+      PasswordResetModel.createIndexes(),
     ]);
     console.info('Declared MongoDB indexes are present.');
   } finally {

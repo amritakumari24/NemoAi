@@ -6,7 +6,7 @@ import {
 } from '@nemo/shared';
 import type {
   AuthenticatedProfileResolver,
-  SupabaseTokenVerifier,
+  AccessTokenVerifier,
 } from '../auth/types.js';
 import {
   authenticatedUser,
@@ -15,7 +15,7 @@ import {
 import type { GoalService } from '../goals/goal-service.js';
 
 export function createGoalsRouter(
-  verifyToken: SupabaseTokenVerifier,
+  verifyToken: AccessTokenVerifier,
   resolveProfile: AuthenticatedProfileResolver,
   goalService: GoalService,
 ): Router {

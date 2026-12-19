@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import type {
   AuthenticatedProfileResolver,
-  SupabaseTokenVerifier,
+  AccessTokenVerifier,
 } from '../auth/types.js';
 import {
   authenticatedUser,
@@ -10,7 +10,7 @@ import {
 import type { DashboardService } from '../dashboard/dashboard-service.js';
 
 export function createDashboardRouter(
-  verifyToken: SupabaseTokenVerifier,
+  verifyToken: AccessTokenVerifier,
   resolveProfile: AuthenticatedProfileResolver,
   dashboardService: DashboardService,
 ): Router {
